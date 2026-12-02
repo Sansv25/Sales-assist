@@ -524,6 +524,20 @@ function formatDateTimeId(iso) {
   }
 }
 
+function toLocalDatetimeInputValue(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function extractProspectPlatform(prospect) {
+  if (prospect.platform) return prospect.platform;
+  const match = /^\[(facebook|instagram|tiktok|whatsapp|lainnya)\]/i.exec(String(prospect.note || '').trim());
+  return match ? match[1].toLowerCase() : 'facebook';
+}
+
 function cardStatusBadge(status) {
   const map = {
     menunggu: 'bg-blue-100 text-blue-800',
@@ -1346,7 +1360,7 @@ function renderProspects() {
           <div class="flex flex-wrap items-center gap-2">
             ${prospectStatusBadge(p.status)}
             ${p.label ? `<span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">${escapeHtml(p.label)}</span>` : ''}
-            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">${escapeHtml(p.platform || 'facebook')}</span>
+            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">${escapeHtml(extractProspectPlatform(p))}</span>
             ${followupBadge}
           </div>
           <span class="text-[11px] text-slate-400">${formatDateTimeId(p.created_at)}</span>
@@ -1361,7 +1375,7 @@ function renderProspects() {
               `<option value="${val}" ${p.status === val ? 'selected' : ''}>${lbl}</option>`
             ).join('')}
           </select>
-          <input type="datetime-local" data-prs-action="set-followup" data-id="${p.id}" value="${p.followup_at ? p.followup_at.slice(0,16) : ''}" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700" title="Tanggal follow-up" />
+          <input type="datetime-local" data-prs-action="set-followup" data-id="${p.id}" value="${toLocalDatetimeInputValue(p.followup_at)}" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700" title="Tanggal follow-up" />
           <button data-prs-action="delete-prospect" data-id="${p.id}" type="button" class="ml-auto rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100">Hapus</button>
         </div>
       </article>`;
@@ -1478,7 +1492,7 @@ function renderTemplates() {
   const filter = state.templateFilter;
   const visible = filter === 'semua'
     ? state.templates
-    : state.templates.filter((t) => t.category === filter);
+    : state.templates.filter((t) => (t.category || 'komentar') === filter);
 
   document.querySelectorAll('.tpl-filter').forEach((btn) => {
     const active = btn.dataset.tf === filter;
@@ -1767,4 +1781,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   await Promise.all([loadAllSettingsData(), loadCards(), loadProspects(), loadTemplates()]);
   if (savedTab === 'statistik') loadStats();
   if (savedTab === 'foto-ai') loadHeroes();
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      loadCards();
+      checkFollowUpReminders();
+    }
+  });
 });

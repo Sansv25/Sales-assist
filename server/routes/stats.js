@@ -4,6 +4,14 @@ import { handleSupabaseError } from './_crud.js';
 
 const router = express.Router();
 
+function toLocalYmd(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 // GET /api/stats
 router.get('/', async (_req, res) => {
   const supabase = getSupabase();
@@ -23,7 +31,7 @@ router.get('/', async (_req, res) => {
   for (const c of cardsRes.data ?? []) {
     cardTotals.total++;
     if (Object.prototype.hasOwnProperty.call(cardTotals, c.status)) cardTotals[c.status]++;
-    const day = (c.created_at ?? '').slice(0, 10);
+    const day = toLocalYmd(c.created_at);
     if (day) {
       cardsByDay[day] ??= { total: 0, menunggu: 0, diposting: 0, dilewati: 0, gagal: 0 };
       cardsByDay[day].total++;
