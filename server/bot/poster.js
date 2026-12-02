@@ -10,7 +10,7 @@ import {
   saveDebugScreenshot,
 } from './marketplaceForm.js';
 
-const CARD_SELECT = '*, packages(name, speed_mbps, price_monthly), areas(name)';
+const CARD_SELECT = '*, packages(name, speed_mbps, price_monthly, install_fee, target), areas(name)';
 const MAX_CONSECUTIVE_FAILURES = 2;
 
 let stopping = false;

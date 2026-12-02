@@ -62,6 +62,9 @@ export const config = {
     : parseList(process.env.BOT_CATEGORY || 'Miscellaneous'),
   botCondition: expandCondition(parseList(process.env.BOT_CONDITION || 'New,Baru')),
   botLocation: (process.env.BOT_LOCATION ?? '').trim(),
+  botTagsEnabled: String(process.env.BOT_TAGS ?? 'auto').trim().toLowerCase() !== 'off',
+  botTagsExtra: parseList(process.env.BOT_TAGS_EXTRA),
+  botMaxTags: parseIntInRange(process.env.BOT_MAX_TAGS, 10, 1, 20),
 };
 
 export function hasSupabaseConfig() {

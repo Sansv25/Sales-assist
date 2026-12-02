@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR, config } from '../config.js';
 import { randBetween, sleep } from './browser.js';
+import { buildTags } from './tags.js';
 
 export const CREATE_URL = 'https://www.facebook.com/marketplace/create/item';
 
@@ -13,6 +14,7 @@ const LABELS = {
   condition: ['kondisi', 'condition'],
   description: ['deskripsi', 'description'],
   location: ['lokasi', 'location'],
+  tags: ['tag produk', 'product tags'],
 };
 const BUTTONS = {
   next: ['berikutnya', 'next', 'lanjut'],
@@ -26,11 +28,16 @@ async function findByLabel(page, texts, { wantInput }) {
   const handle = await page.evaluateHandle(
     (wanted, wantInputArg) => {
       const lower = wanted.map((t) => t.toLowerCase());
-      const candidates = [...document.querySelectorAll('label, [role="combobox"], [aria-label]')];
+      const candidates = [
+        ...document.querySelectorAll('label, [role="combobox"], [aria-label], input[placeholder], textarea[placeholder]'),
+      ];
       for (const el of candidates) {
         const aria = (el.getAttribute('aria-label') || '').trim().toLowerCase();
         const text = (el.textContent || '').trim().toLowerCase();
-        const hit = lower.some((w) => aria === w || aria.startsWith(`${w} `) || text === w || text.startsWith(w));
+        const ph = (el.getAttribute('placeholder') || '').trim().toLowerCase();
+        const hit = lower.some(
+          (w) => aria === w || aria.startsWith(`${w} `) || text === w || text.startsWith(w) || ph === w || ph.startsWith(w)
+        );
         if (!hit) continue;
         if (wantInputArg) {
           const input = el.matches('input, textarea') ? el : el.querySelector('input, textarea');
@@ -151,6 +158,26 @@ export async function chooseOption(page, key, optionTexts) {
   }
 }
 
+/** Isi Product tags: ketik satu tag lalu Enter. Tag bersifat opsional, jadi kegagalan hanya jadi peringatan. */
+export async function fillTags(page, tags) {
+  if (!tags.length) return;
+  let el = await findByLabel(page, LABELS.tags, { wantInput: true });
+  if (!el) {
+    await expandMoreDetails(page);
+    el = await findByLabel(page, LABELS.tags, { wantInput: true });
+  }
+  if (!el) throw new Error('Kolom Product tags tidak ditemukan.');
+  await el.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+  await sleep(250);
+  await el.click();
+  for (const tag of tags) {
+    await humanType(page, tag);
+    await page.keyboard.press('Enter');
+    await sleep(randBetween(300, 700));
+  }
+  console.log(`[bot] Tag diisi: ${tags.join(', ')}`);
+}
+
 /** Buka bagian "More details" / "Detail lainnya" bila masih terlipat. */
 export async function expandMoreDetails(page) {
   await page.evaluate(() => {
@@ -211,6 +238,13 @@ export async function fillListing(page, card) {
   if (config.botCondition.length) await chooseOption(page, 'condition', config.botCondition);
   if (!(await findByLabel(page, LABELS.description, { wantInput: true }))) await expandMoreDetails(page);
   await fillText(page, 'description', String(card.description ?? ''));
+  if (config.botTagsEnabled) {
+    try {
+      await fillTags(page, buildTags(card));
+    } catch (err) {
+      console.warn(`[bot] Peringatan: tag tidak terisi (${err.message}). Lanjut tanpa tag.`);
+    }
+  }
   if (config.botLocation) {
     await fillText(page, 'location', config.botLocation);
     await sleep(1500);
