@@ -59,6 +59,8 @@ async function humanType(page, text) {
 export async function fillText(page, key, value) {
   const el = await findByLabel(page, LABELS[key], { wantInput: true });
   if (!el) throw new Error(`Kolom "${key}" tidak ditemukan di form Marketplace.`);
+  await el.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+  await sleep(250);
   await el.click({ clickCount: 3 });
   await page.keyboard.press('Backspace');
   await humanType(page, String(value));
@@ -69,46 +71,98 @@ export async function chooseOption(page, key, optionTexts) {
   const wanted = (Array.isArray(optionTexts) ? optionTexts : [optionTexts]).filter(Boolean);
   const combo = await findByLabel(page, LABELS[key], { wantInput: false });
   if (!combo) throw new Error(`Dropdown "${key}" tidak ditemukan di form Marketplace.`);
+
+  // tutup dropdown lain yang mungkin masih terbuka, lalu buka dropdown ini
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  await combo.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await sleep(300);
   await combo.click();
-  await sleep(randBetween(800, 1400));
+  await sleep(randBetween(900, 1500));
 
-  const result = await page.evaluate((wantedList) => {
-    const visible = (el) => el.getClientRects().length > 0;
-    const textOf = (el) => (el.textContent || '').trim();
-    const options = [...document.querySelectorAll(
-      '[role="option"], [role="menuitemradio"], [role="menuitem"], [role="radio"], [role="listbox"] [role="button"]'
-    )].filter(visible);
-    const texts = options.map(textOf);
-
-    // 1) cocokkan awalan teks pada elemen opsi
-    for (const w of wantedList) {
-      const idx = texts.findIndex((t) => t.toLowerCase().startsWith(w.toLowerCase()));
-      if (idx >= 0) {
-        options[idx].click();
-        return { ok: true, texts };
+  // Cari opsi lewat TEKS (bukan role), paling dekat dengan dropdown; tandai lalu klik dengan mouse sungguhan.
+  const result = await page.evaluate(
+    (comboEl, wantedList) => {
+      const visible = (el) => el.getClientRects().length > 0;
+      const textOf = (el) => (el.textContent || '').trim();
+      const cr = comboEl.getBoundingClientRect();
+      const pool = [...document.querySelectorAll('body *')].filter(
+        (el) =>
+          visible(el) &&
+          !comboEl.contains(el) &&
+          !el.contains(comboEl) &&
+          el.children.length <= 1 &&
+          textOf(el).length > 0 &&
+          textOf(el).length < 60
+      );
+      const dist = (el) => Math.abs(el.getBoundingClientRect().top - cr.bottom);
+      for (const mode of ['exact', 'prefix']) {
+        for (const w of wantedList) {
+          const lw = w.toLowerCase();
+          const hits = pool.filter((el) => {
+            const t = textOf(el).toLowerCase();
+            return mode === 'exact' ? t === lw : t.startsWith(lw);
+          });
+          if (hits.length) {
+            hits.sort((a, b) => dist(a) - dist(b));
+            hits[0].setAttribute('data-bot-pick', '1');
+            return { ok: true, texts: [] };
+          }
+        }
       }
-    }
-    // 2) cadangan: elemen mana pun yang teksnya persis sama dengan pilihan
-    const loose = [...document.querySelectorAll('span, div')].filter((el) => visible(el) && el.children.length <= 1);
-    for (const w of wantedList) {
-      const el = loose.find((x) => textOf(x).toLowerCase() === w.toLowerCase());
-      if (el) {
-        el.click();
-        return { ok: true, texts };
-      }
-    }
-    return { ok: false, texts };
-  }, wanted);
+      const texts = [
+        ...new Set(
+          pool
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              return r.top >= cr.bottom - 10 && r.top < cr.bottom + 700;
+            })
+            .map(textOf)
+        ),
+      ].slice(0, 30);
+      return { ok: false, texts };
+    },
+    combo,
+    wanted
+  );
 
   if (!result.ok) {
     await page.keyboard.press('Escape');
-    const seen = result.texts.length ? result.texts.join(' | ') : '(tidak ada opsi terdeteksi)';
+    const seen = result.texts.length ? result.texts.join(' | ') : '(tidak ada teks terdeteksi di bawah dropdown)';
     throw new Error(
-      `Pilihan "${wanted.join('" / "')}" untuk "${key}" tidak ditemukan. Opsi yang tampil: ${seen}. ` +
+      `Pilihan "${wanted.join('" / "')}" untuk "${key}" tidak ditemukan. Teks yang tampil di bawah dropdown: ${seen}. ` +
         `Sesuaikan BOT_${key.toUpperCase()} di .env.`
     );
   }
-  await sleep(randBetween(500, 1000));
+
+  await page.click('[data-bot-pick="1"]');
+  await page.evaluate(() => document.querySelector('[data-bot-pick]')?.removeAttribute('data-bot-pick')).catch(() => {});
+  await sleep(randBetween(700, 1200));
+
+  // Verifikasi: nilai dropdown harus berubah. Hanya peringatan (form tetap bisa diperiksa manual).
+  const after = await findByLabel(page, LABELS[key], { wantInput: false });
+  const shown = after
+    ? await after.evaluate(
+        (el) => `${el.textContent || ''} ${[...el.querySelectorAll('input')].map((i) => i.value).join(' ')}`
+      )
+    : '';
+  if (!wanted.some((w) => shown.toLowerCase().includes(w.toLowerCase()))) {
+    console.warn(`[bot] Peringatan: nilai "${key}" belum terlihat terpilih. Periksa form di Chrome.`);
+  }
+}
+
+/** Buka bagian "More details" / "Detail lainnya" bila masih terlipat. */
+export async function expandMoreDetails(page) {
+  await page.evaluate(() => {
+    const keys = ['more details', 'detail lainnya', 'detail tambahan', 'selengkapnya'];
+    const els = [...document.querySelectorAll('[aria-expanded], [role="button"]')];
+    const el = els.find((e) => {
+      const t = (e.textContent || '').trim().toLowerCase();
+      return t.length < 40 && keys.some((k) => t.startsWith(k)) && e.getAttribute('aria-expanded') !== 'true';
+    });
+    if (el) el.click();
+  });
+  await sleep(randBetween(800, 1400));
 }
 
 export async function clickButton(page, key) {
@@ -155,6 +209,7 @@ export async function fillListing(page, card) {
   await fillText(page, 'price', Math.round(Number(card.packages?.price_monthly ?? 0)));
   if (config.botCategory.length) await chooseOption(page, 'category', config.botCategory);
   if (config.botCondition.length) await chooseOption(page, 'condition', config.botCondition);
+  if (!(await findByLabel(page, LABELS.description, { wantInput: true }))) await expandMoreDetails(page);
   await fillText(page, 'description', String(card.description ?? ''));
   if (config.botLocation) {
     await fillText(page, 'location', config.botLocation);
