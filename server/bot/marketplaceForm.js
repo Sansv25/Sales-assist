@@ -65,20 +65,49 @@ export async function fillText(page, key, value) {
   await sleep(randBetween(400, 900));
 }
 
-export async function chooseOption(page, key, optionText) {
+export async function chooseOption(page, key, optionTexts) {
+  const wanted = (Array.isArray(optionTexts) ? optionTexts : [optionTexts]).filter(Boolean);
   const combo = await findByLabel(page, LABELS[key], { wantInput: false });
   if (!combo) throw new Error(`Dropdown "${key}" tidak ditemukan di form Marketplace.`);
   await combo.click();
   await sleep(randBetween(800, 1400));
-  const clicked = await page.evaluate((wanted) => {
-    const w = wanted.toLowerCase();
-    const options = [...document.querySelectorAll('[role="option"], [role="menuitemradio"], [role="radio"]')];
-    const match = options.find((o) => (o.textContent || '').trim().toLowerCase().startsWith(w));
-    if (!match) return false;
-    match.click();
-    return true;
-  }, optionText);
-  if (!clicked) throw new Error(`Pilihan "${optionText}" untuk "${key}" tidak ditemukan.`);
+
+  const result = await page.evaluate((wantedList) => {
+    const visible = (el) => el.getClientRects().length > 0;
+    const textOf = (el) => (el.textContent || '').trim();
+    const options = [...document.querySelectorAll(
+      '[role="option"], [role="menuitemradio"], [role="menuitem"], [role="radio"], [role="listbox"] [role="button"]'
+    )].filter(visible);
+    const texts = options.map(textOf);
+
+    // 1) cocokkan awalan teks pada elemen opsi
+    for (const w of wantedList) {
+      const idx = texts.findIndex((t) => t.toLowerCase().startsWith(w.toLowerCase()));
+      if (idx >= 0) {
+        options[idx].click();
+        return { ok: true, texts };
+      }
+    }
+    // 2) cadangan: elemen mana pun yang teksnya persis sama dengan pilihan
+    const loose = [...document.querySelectorAll('span, div')].filter((el) => visible(el) && el.children.length <= 1);
+    for (const w of wantedList) {
+      const el = loose.find((x) => textOf(x).toLowerCase() === w.toLowerCase());
+      if (el) {
+        el.click();
+        return { ok: true, texts };
+      }
+    }
+    return { ok: false, texts };
+  }, wanted);
+
+  if (!result.ok) {
+    await page.keyboard.press('Escape');
+    const seen = result.texts.length ? result.texts.join(' | ') : '(tidak ada opsi terdeteksi)';
+    throw new Error(
+      `Pilihan "${wanted.join('" / "')}" untuk "${key}" tidak ditemukan. Opsi yang tampil: ${seen}. ` +
+        `Sesuaikan BOT_${key.toUpperCase()} di .env.`
+    );
+  }
   await sleep(randBetween(500, 1000));
 }
 
@@ -124,8 +153,8 @@ export async function fillListing(page, card) {
   await uploadPhoto(page, card.image_path);
   await fillText(page, 'title', String(card.title ?? '').slice(0, 99));
   await fillText(page, 'price', Math.round(Number(card.packages?.price_monthly ?? 0)));
-  if (config.botCategory) await chooseOption(page, 'category', config.botCategory);
-  if (config.botCondition) await chooseOption(page, 'condition', config.botCondition);
+  if (config.botCategory.length) await chooseOption(page, 'category', config.botCategory);
+  if (config.botCondition.length) await chooseOption(page, 'condition', config.botCondition);
   await fillText(page, 'description', String(card.description ?? ''));
   if (config.botLocation) {
     await fillText(page, 'location', config.botLocation);

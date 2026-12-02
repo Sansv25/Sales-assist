@@ -25,6 +25,22 @@ function parseIntInRange(rawValue, fallback, min, max) {
   return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
 }
 
+function parseList(rawValue) {
+  return String(rawValue ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+// Kondisi: "Baru" dan "New" dianggap sama, supaya jalan di Facebook berbahasa Indonesia maupun Inggris.
+function expandCondition(list) {
+  const out = [...list];
+  const lower = out.map((x) => x.toLowerCase());
+  if (lower.includes('baru') && !lower.includes('new')) out.push('New');
+  if (lower.includes('new') && !lower.includes('baru')) out.push('Baru');
+  return out;
+}
+
 export const config = {
   host: '127.0.0.1',
   port: parsePort(process.env.PORT, 3000),
@@ -41,8 +57,10 @@ export const config = {
   botMaxPerDay: parseIntInRange(process.env.BOT_MAX_PER_DAY, 5, 1, 50),
   botMinGapMin: parseIntInRange(process.env.BOT_MIN_GAP_MINUTES, 20, 1, 600),
   botMaxGapMin: parseIntInRange(process.env.BOT_MAX_GAP_MINUTES, 40, 1, 600),
-  botCategory: (process.env.BOT_CATEGORY ?? '').trim(),
-  botCondition: (process.env.BOT_CONDITION ?? 'Baru').trim(),
+  botCategory: String(process.env.BOT_CATEGORY ?? '').trim().toLowerCase() === 'none'
+    ? []
+    : parseList(process.env.BOT_CATEGORY || 'Miscellaneous'),
+  botCondition: expandCondition(parseList(process.env.BOT_CONDITION || 'New,Baru')),
   botLocation: (process.env.BOT_LOCATION ?? '').trim(),
 };
 
