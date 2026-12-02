@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    :root { {{paletteVars}} }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px;
+      height: 1080px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    }
+    .canvas {
+      width: 1080px;
+      height: 1080px;
+      display: grid;
+      grid-template-columns: 430px 1fr;
+    }
+    .sidebar {
+      background: var(--accent);
+      color: var(--accent-text);
+      padding: 40px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+    .tropis-side {
+      flex-shrink: 0;
+      width: 358px;
+      height: 201px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 3px solid rgba(255, 255, 255, 0.45);
+    }
+    .tropis-side img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 20%;
+    }
+    .area-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.2);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-radius: 14px;
+      padding: 10px 16px;
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+    .sidebar-mid {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .pkg-name {
+      font-size: 30px;
+      font-weight: 800;
+      line-height: 1.2;
+      opacity: 0.95;
+    }
+    .speed-big {
+      font-size: 68px;
+      font-weight: 900;
+      line-height: 1.05;
+    }
+    .price-box {
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 20px;
+      padding: 18px 22px;
+    }
+    .price-cap {
+      font-size: 28px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .price-big {
+      font-size: 56px;
+      font-weight: 900;
+      line-height: 1.08;
+      color: var(--text);
+    }
+    .wa-side {
+      flex-shrink: 0;
+      border-top: 2px solid rgba(255, 255, 255, 0.3);
+      padding-top: 16px;
+      font-size: 29px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+    .main-col {
+      padding: 44px 42px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .headline {
+      font-size: 60px;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+    .subheadline {
+      font-size: 29px;
+      font-weight: 500;
+      line-height: 1.3;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+    .promo-box {
+      flex-shrink: 0;
+      background: var(--promo-bg);
+      color: var(--promo-text);
+      border-radius: 18px;
+      padding: 18px 22px;
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1.28;
+    }
+    .bullets {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .bullets li {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 20px 16px 46px;
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 1.28;
+      position: relative;
+    }
+    .bullets li::before {
+      content: "●";
+      position: absolute;
+      left: 18px;
+      top: 16px;
+      color: var(--accent);
+    }
+    .is-empty { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="canvas" data-fit-container>
+    <aside class="sidebar">
+      <div class="tropis-side" data-hero-wrap>
+        <img src="{{heroImage}}" alt="" />
+      </div>
+      <div class="area-badge" data-optional data-fit="secondary" data-min-font="28" data-max-lines="2">{{area}}</div>
+      <div class="sidebar-mid">
+        <div class="pkg-name" data-fit="secondary" data-min-font="28" data-max-lines="2">{{package}}</div>
+        <div class="speed-big" data-fit="primary" data-min-font="56" data-max-lines="1">{{speed}}</div>
+        <div class="price-box">
+          <div class="price-cap">Per Bulan</div>
+          <div class="price-big" data-fit="primary" data-min-font="56" data-max-lines="1">{{price}}</div>
+        </div>
+      </div>
+      <div class="wa-side" data-optional data-fit="secondary" data-min-font="28" data-max-lines="2">{{whatsapp}}</div>
+    </aside>
+
+    <main class="main-col">
+      <div>
+        <h1 class="headline" data-fit="primary" data-min-font="56" data-max-lines="3">{{headline}}</h1>
+        <p class="subheadline" data-optional data-fit="secondary" data-min-font="28" data-max-lines="3">{{subheadline}}</p>
+      </div>
+      <div class="promo-box" data-optional data-fit="secondary" data-min-font="28" data-max-lines="3">{{promo}}</div>
+      <ul class="bullets" data-bullets>
+        {{bullets}}
+      </ul>
+    </main>
+  </div>
+</body>
+</html>

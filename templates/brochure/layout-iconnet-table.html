@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    :root {
+      {{paletteVars}}
+      --tone-dark: color-mix(in srgb, var(--accent) 52%, #07142b);
+      --tone-mid: color-mix(in srgb, var(--accent) 72%, #091b38);
+      --tone-tile: color-mix(in srgb, var(--accent) 78%, #071936);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px;
+      height: 1080px;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+      background: var(--tone-dark);
+      color: #ffffff;
+    }
+    .canvas {
+      position: relative;
+      width: 1080px;
+      height: 1080px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      background: #0f172a;
+    }
+    .full-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 18%;
+      z-index: 1;
+    }
+    .full-bg-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(7, 20, 43, 0.50) 0%,
+        rgba(7, 20, 43, 0.08) 28%,
+        rgba(7, 20, 43, 0.12) 48%,
+        color-mix(in srgb, var(--tone-dark) 80%, transparent) 58%,
+        color-mix(in srgb, var(--tone-dark) 92%, transparent) 100%
+      );
+      z-index: 2;
+    }
+    .hero {
+      position: relative;
+      width: 1080px;
+      height: 410px;
+      overflow: visible;
+      flex-shrink: 0;
+      z-index: 3;
+    }
+    .logo-top {
+      position: relative;
+      z-index: 3;
+      padding-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .logo-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      color: #ffffff;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .logo-pln {
+      background: #facc15;
+      color: #0f172a;
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+    }
+    .hero-copy {
+      position: relative;
+      z-index: 3;
+      width: 540px;
+      padding: 8px 0 0 34px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .title-kicker {
+      font-size: 28px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+      margin-bottom: -8px;
+      margin-left: 8px;
+    }
+    .headline-stack {
+      transform: skewX(-8deg);
+      display: flex;
+      flex-direction: column;
+      line-height: 0.94;
+      text-shadow: 0 4px 14px rgba(0, 0, 0, 0.52);
+    }
+    .headline-extra {
+      font-size: 68px;
+      font-weight: 900;
+      color: var(--promo-bg);
+      -webkit-text-stroke: 2px rgba(7, 20, 43, 0.45);
+      letter-spacing: 0.01em;
+    }
+    .headline-nodebat {
+      font-size: 62px;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+    }
+    .ribbons {
+      position: absolute;
+      left: 30px;
+      bottom: 12px;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+    }
+    .ribbon-bali {
+      background: var(--promo-bg);
+      color: var(--promo-text);
+      padding: 6px 20px;
+      border-radius: 10px;
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+    .ribbon-cta {
+      background: #ffffff;
+      color: #0f172a;
+      padding: 5px 18px;
+      border-radius: 8px;
+      font-size: 22px;
+      font-weight: 900;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+    }
+    .tables-wrap {
+      position: relative;
+      z-index: 3;
+      flex: 1;
+      padding: 8px 26px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 14px;
+    }
+    .table-card {
+      position: relative;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(8px);
+      border-radius: 20px;
+      padding: 10px 12px 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+    .flower {
+      position: absolute;
+      width: 42px;
+      height: 42px;
+      pointer-events: none;
+      z-index: 5;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+    }
+    .flower-tr { top: -14px; right: -10px; }
+    .flower-bl { bottom: -14px; left: -10px; }
+    .flower-br { bottom: -14px; right: -10px; }
+    .section-head {
+      background: var(--tone-dark);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 8px 16px;
+      text-align: center;
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .tiles-grid {
+      margin-top: 9px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+    }
+    .tile {
+      display: flex;
+      flex-direction: column;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid color-mix(in srgb, var(--accent) 45%, #cbd5e1);
+      background: var(--tone-tile);
+    }
+    .tile-top {
+      padding: 8px 4px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: #ffffff;
+      min-height: 76px;
+      text-align: center;
+    }
+    .tile-top svg {
+      width: 46px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .tile-speed {
+      font-size: 22px;
+      font-weight: 900;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+    .tile-sub {
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+    .tile-bottom {
+      background: linear-gradient(180deg, var(--promo-bg) 0%, color-mix(in srgb, var(--promo-bg) 82%, #000000) 100%);
+      color: var(--promo-text);
+      padding: 8px 4px;
+      text-align: center;
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 2px;
+      min-height: 44px;
+    }
+    .tile-bottom.solid-dark {
+      background: var(--tone-dark);
+      color: #ffffff;
+    }
+    .rp-sm {
+      font-size: 13px;
+      font-weight: 800;
+      opacity: 0.92;
+    }
+    .amt-lg {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    footer {
+      position: relative;
+      z-index: 3;
+      padding-bottom: 12px;
+    }
+    .footer-main {
+      padding: 8px 28px 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      color: #ffffff;
+    }
+    .foot-left {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.12;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+    .foot-kicker {
+      font-size: 19px;
+      font-weight: 700;
+      opacity: 0.95;
+    }
+    .foot-bali {
+      font-size: 32px;
+      font-weight: 900;
+    }
+    .foot-note {
+      font-size: 14px;
+      font-weight: 600;
+      opacity: 0.92;
+      margin-top: 2px;
+    }
+    .sales-pill {
+      background: #ffffff;
+      color: var(--tone-dark);
+      border: 3px solid var(--promo-bg);
+      border-radius: 16px;
+      padding: 7px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    }
+    .sales-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: var(--tone-tile);
+      text-transform: uppercase;
+    }
+    .sales-num {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    .bottom-strip {
+      background: rgba(7, 16, 36, 0.72);
+      color: #e2e8f0;
+      padding: 8px 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .is-empty { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="canvas" data-fit-container>
+    <img class="full-bg" src="{{heroImage}}" alt="" />
+    <div class="full-bg-overlay"></div>
+
+    <header class="hero">
+      <div class="logo-top">
+        <span class="logo-mark">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+            <path d="M4 11a10 10 0 0 1 16 0" stroke="#facc15" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M7.5 14.5a5.5 5.5 0 0 1 9 0" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="12" cy="18" r="2.2" fill="#facc15"/>
+          </svg>
+          ICONNET
+        </span>
+        <span class="logo-pln">PLN Icon Plus</span>
+      </div>
+
+      <div class="hero-copy">
+        <div class="title-kicker">ICONNET</div>
+        <div class="headline-stack">
+          <span class="headline-extra">EXTRA</span>
+          <span class="headline-nodebat">NO DEBAT</span>
+        </div>
+      </div>
+
+      <div class="ribbons">
+        <div class="ribbon-bali" data-optional>{{area}}</div>
+        <div class="ribbon-cta">Daftar Sekarang Juga !</div>
+      </div>
+    </header>
+
+    <main class="tables-wrap">
+      <!-- Tabel 1: Bundling 3 Bulan -->
+      <section class="table-card">
+        <svg class="flower flower-tr" viewBox="0 0 64 64">
+          <g transform="translate(32,32)">
+            <ellipse rx="9" ry="18" transform="rotate(0) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <ellipse rx="9" ry="18" transform="rotate(72) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <ellipse rx="9" ry="18" transform="rotate(144) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <ellipse rx="9" ry="18" transform="rotate(216) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <ellipse rx="9" ry="18" transform="rotate(288) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <circle r="7" fill="#facc15"/>
+          </g>
+        </svg>
+        <div class="section-head">PROMO PAKET BUNDLING 3 BULAN</div>
+        <div class="tiles-grid">
+          {{bundlingTiles}}
+          <div class="tile">
+            <div class="tile-top">
+              <svg viewBox="0 0 48 32" fill="none">
+                <!-- Ikon Kunci Pas / Peralatan Teknisi Instalasi (Wrench Tool) -->
+                <path d="M14 9a7 7 0 0 1 9.5 9.5l11.5 11.5a2 2 0 0 1-2.8 2.8L20.7 21.3A7 7 0 0 1 14 9z" fill="#ffffff"/>
+                <circle cx="16" cy="11" r="2.5" fill="var(--tone-tile)"/>
+                <path d="M30 6l4 4-2 2-4-4 2-2z" fill="#facc15"/>
+              </svg>
+              <span class="tile-sub">Biaya Instalasi</span>
+            </div>
+            <div class="tile-bottom">
+              <span class="amt-lg">GRATIS</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabel 2: Harga Bulan ke-4 -->
+      <section class="table-card">
+        <svg class="flower flower-bl" viewBox="0 0 64 64">
+          <g transform="translate(32,32)">
+            <ellipse rx="9" ry="18" transform="rotate(0) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <ellipse rx="9" ry="18" transform="rotate(72) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <ellipse rx="9" ry="18" transform="rotate(144) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <ellipse rx="9" ry="18" transform="rotate(216) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <ellipse rx="9" ry="18" transform="rotate(288) translate(0,-14)" fill="#ffffff" stroke="#fde047" stroke-width="1.5"/>
+            <circle r="7" fill="#facc15"/>
+          </g>
+        </svg>
+        <div class="section-head">HARGA DI BULAN KE-4</div>
+        <div class="tiles-grid">
+          {{monthlyTiles}}
+          <div class="tile">
+            <div class="tile-top">
+              <svg viewBox="0 0 48 32" fill="none">
+                <path d="M11 13a18 18 0 0 1 26 0" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+                <path d="M16 18a11 11 0 0 1 16 0" stroke="#facc15" stroke-width="3.2" stroke-linecap="round"/>
+                <circle cx="24" cy="24" r="3" fill="#ffffff"/>
+              </svg>
+              <span class="tile-sub">Perpanjangan</span>
+            </div>
+            <div class="tile-bottom solid-dark">
+              <span class="amt-lg" style="font-size:18px;">BULAN KE-4</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="footer-main">
+        <div class="foot-left">
+          <span class="foot-kicker">Khusus Untuk Area</span>
+          <span class="foot-bali">Bali</span>
+          <span class="foot-note">*Selama 12 bulan &nbsp;·&nbsp; **Harga sudah termasuk PPN</span>
+        </div>
+        <div class="sales-pill" data-optional-wrap>
+          <span class="sales-tag">SALES RESMI</span>
+          <span class="sales-num" data-optional>{{whatsapp}}</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+  <!-- Hidden compatibility placeholders: {{headline}} {{subheadline}} {{package}} {{speed}} {{price}} {{bullets}} {{promo}} -->
+</body>
+</html>

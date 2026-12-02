@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    :root { {{paletteVars}} }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px;
+      height: 1080px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    }
+    .canvas {
+      width: 1080px;
+      height: 1080px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .top-banner {
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+      background: var(--accent);
+      color: var(--accent-text);
+      padding: 34px 52px 32px;
+      border-bottom-left-radius: 42px;
+      border-bottom-right-radius: 42px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .top-banner-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 22%;
+      opacity: 0.28;
+      pointer-events: none;
+    }
+    .top-banner > *:not(.top-banner-bg) {
+      position: relative;
+      z-index: 1;
+    }
+    .area-pill {
+      align-self: flex-start;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      padding: 8px 20px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .headline {
+      font-size: 62px;
+      font-weight: 900;
+      line-height: 1.1;
+    }
+    .subheadline {
+      font-size: 29px;
+      opacity: 0.94;
+      line-height: 1.3;
+    }
+    .middle {
+      flex: 1;
+      padding: 32px 52px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .pkg-row {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 18px;
+    }
+    .tile {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 22px;
+      padding: 22px 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+    }
+    .tile-kicker {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .tile-speed {
+      font-size: 60px;
+      font-weight: 900;
+      color: var(--accent);
+      line-height: 1.05;
+    }
+    .tile-price {
+      font-size: 56px;
+      font-weight: 900;
+      color: var(--text);
+      line-height: 1.1;
+    }
+    .bullets {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bullets li {
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 1.3;
+      padding-left: 34px;
+      position: relative;
+    }
+    .bullets li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+      font-weight: 900;
+    }
+    .promo-line {
+      flex-shrink: 0;
+      background: var(--promo-bg);
+      color: var(--promo-text);
+      border-radius: 16px;
+      padding: 14px 22px;
+      font-size: 28px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .bottom-strip {
+      flex-shrink: 0;
+      background: var(--surface);
+      border-top: 3px solid var(--border);
+      padding: 22px 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .pkg-foot {
+      font-size: 30px;
+      font-weight: 800;
+      color: var(--muted);
+    }
+    .wa-foot {
+      font-size: 32px;
+      font-weight: 900;
+      color: var(--accent);
+    }
+    .is-empty { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="canvas" data-fit-container>
+    <div class="top-banner">
+      <img class="top-banner-bg" src="{{heroImage}}" alt="" />
+      <div class="area-pill" data-optional data-fit="secondary" data-min-font="28" data-max-lines="1">{{area}}</div>
+      <h1 class="headline" data-fit="primary" data-min-font="56" data-max-lines="3">{{headline}}</h1>
+      <p class="subheadline" data-optional data-fit="secondary" data-min-font="28" data-max-lines="2">{{subheadline}}</p>
+    </div>
+
+    <div class="middle">
+      <div class="pkg-row">
+        <div class="tile">
+          <div class="tile-kicker">Kecepatan</div>
+          <div class="tile-speed" data-fit="primary" data-min-font="56" data-max-lines="1">{{speed}}</div>
+        </div>
+        <div class="tile">
+          <div class="tile-kicker">Harga / Bulan</div>
+          <div class="tile-price" data-fit="primary" data-min-font="56" data-max-lines="1">{{price}}</div>
+        </div>
+      </div>
+
+      <ul class="bullets" data-bullets>
+        {{bullets}}
+      </ul>
+
+      <div class="promo-line" data-optional data-fit="secondary" data-min-font="28" data-max-lines="1">{{promo}}</div>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="pkg-foot" data-fit="secondary" data-min-font="28" data-max-lines="1">{{package}}</div>
+      <div class="wa-foot" data-optional data-fit="secondary" data-min-font="28" data-max-lines="1">{{whatsapp}}</div>
+    </div>
+  </div>
+</body>
+</html>

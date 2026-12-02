@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sales Assistant Marketplace — WiFi</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%230f172a'/><text x='32' y='44' font-size='34' text-anchor='middle' fill='%23ffffff' font-family='Arial'>W</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/glightbox@3.3.0/dist/css/glightbox.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/glightbox@3.3.0/dist/js/glightbox.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+  <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div>
+        <h1 class="text-lg font-bold text-slate-900">Sales Assistant Marketplace</h1>
+        <p class="text-xs text-slate-600">Asisten persiapan materi jualan WiFi (posting, komentar &amp; DM dilakukan manual oleh Anda)</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="server-status" class="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
+          Memeriksa server...
+        </span>
+        <button
+          id="header-scheduler-btn"
+          type="button"
+          class="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled
+        >
+          Memuat status...
+        </button>
+      </div>
+    </div>
+
+    <nav aria-label="Menu utama" class="border-t border-slate-100 bg-slate-50/70">
+      <div class="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 py-2">
+        <button data-tab="antrean" class="tab-btn rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900" type="button">Antrean</button>
+        <button data-tab="prospek" class="tab-btn rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900" type="button">Prospek</button>
+        <button data-tab="template" class="tab-btn rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900" type="button">Template</button>
+        <button data-tab="pengaturan" class="tab-btn rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900" type="button">Pengaturan</button>
+        <button data-tab="statistik" class="tab-btn rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900" type="button">Statistik</button>
+        <button data-tab="foto-ai" class="tab-btn rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900" type="button">🖼️ Foto AI</button>
+      </div>
+    </nav>
+  </header>
+
+  <div id="toast-container" class="pointer-events-none fixed right-4 top-20 z-50 flex w-full max-w-sm flex-col gap-2"></div>
+
+  <main class="mx-auto max-w-6xl px-4 py-6">
+    <div id="db-alert" class="mb-5 hidden rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"></div>
+    <div id="scheduler-alert" class="mb-5 hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"></div>
+    <div id="new-card-banner" class="mb-5 hidden flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-950 shadow-sm">
+      <div class="flex items-center gap-2 font-medium">
+        <span class="inline-block h-2.5 w-2.5 rounded-full bg-blue-600"></span>
+        <span id="new-card-banner-text">Kartu baru siap diposting.</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="new-card-banner-open" type="button" class="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700">Lihat Antrean</button>
+        <button id="new-card-banner-close" type="button" aria-label="Tutup banner" class="rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100">Tutup</button>
+      </div>
+    </div>
+
+    <!-- Tab Antrean -->
+    <section id="panel-antrean" data-panel="antrean" class="hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="flex flex-wrap items-center gap-1.5" id="cards-filter-bar">
+          <button type="button" data-card-filter="menunggu" class="card-filter-btn rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white">Menunggu (<span id="count-menunggu">0</span>)</button>
+          <button type="button" data-card-filter="diposting" class="card-filter-btn rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200">Sudah Diposting (<span id="count-diposting">0</span>)</button>
+          <button type="button" data-card-filter="dilewati" class="card-filter-btn rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200">Dilewati (<span id="count-dilewati">0</span>)</button>
+          <button type="button" data-card-filter="gagal" class="card-filter-btn rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200">Gagal (<span id="count-gagal">0</span>)</button>
+          <button type="button" data-card-filter="semua" class="card-filter-btn rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200">Semua (<span id="count-semua">0</span>)</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-test-sound" type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Uji Bunyi</button>
+          <button id="btn-enable-notif" type="button" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100">Aktifkan Notifikasi Browser</button>
+        </div>
+      </div>
+
+      <div id="cards-list" class="space-y-4">
+        <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          Memuat antrean kartu...
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab Prospek -->
+    <section id="panel-prospek" data-panel="prospek" class="hidden space-y-5">
+      <!-- Reminder follow-up banner -->
+      <div id="followup-banner" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"></div>
+
+      <!-- Form tambah prospek -->
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="mb-3 text-base font-semibold text-slate-900">Tambah Prospek Baru</h2>
+        <form id="prospect-form" class="space-y-3">
+          <div class="grid gap-3 sm:grid-cols-3">
+            <div class="sm:col-span-3">
+              <label for="prs-text" class="block text-xs font-semibold text-slate-700">Teks Postingan Calon Pelanggan *</label>
+              <textarea id="prs-text" rows="4" required maxlength="2000" placeholder="Tempel teks postingan FB/IG di sini..." class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"></textarea>
+            </div>
+            <div>
+              <label for="prs-label" class="block text-xs font-semibold text-slate-700">Label (opsional)</label>
+              <input id="prs-label" type="text" maxlength="120" placeholder="Contoh: Butuh WiFi kos" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="prs-platform" class="block text-xs font-semibold text-slate-700">Platform</label>
+              <select id="prs-platform" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                <option value="facebook">Facebook</option>
+                <option value="instagram">Instagram</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="twitter">Twitter/X</option>
+                <option value="tiktok">TikTok</option>
+                <option value="lainnya">Lainnya</option>
+              </select>
+            </div>
+            <div>
+              <label for="prs-url" class="block text-xs font-semibold text-slate-700">URL Postingan (opsional)</label>
+              <input id="prs-url" type="text" maxlength="500" placeholder="https://..." class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700">Simpan Prospek</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Filter + list -->
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex gap-1" id="prospect-filter-bar">
+            <button data-pf="menunggu"  class="prs-filter rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white" type="button">Menunggu</button>
+            <button data-pf="ditindak" class="prs-filter rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200" type="button">Ditindak</button>
+            <button data-pf="dilewati" class="prs-filter rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200" type="button">Dilewati</button>
+            <button data-pf="semua"    class="prs-filter rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200" type="button">Semua</button>
+          </div>
+          <span class="text-xs text-slate-500" id="prospect-total">–</span>
+        </div>
+        <div id="prospects-list" class="space-y-3">
+          <div class="py-6 text-center text-sm text-slate-500">Memuat prospek...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab Template -->
+    <section id="panel-template" data-panel="template" class="hidden space-y-5">
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="mb-3 text-base font-semibold text-slate-900">Tambah Template Balasan Cepat</h2>
+        <form id="template-form" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <input type="hidden" id="tpl-id" />
+          <div class="sm:col-span-2 lg:col-span-2">
+            <label for="tpl-title" class="block text-xs font-semibold text-slate-700">Judul Template *</label>
+            <input id="tpl-title" type="text" required maxlength="120" placeholder="Contoh: Sapaan ramah FB" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label for="tpl-category" class="block text-xs font-semibold text-slate-700">Kategori</label>
+            <select id="tpl-category" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+              <option value="komentar">Komentar</option>
+              <option value="dm">DM</option>
+              <option value="wa">WhatsApp</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2 lg:col-span-3">
+            <label for="tpl-body" class="block text-xs font-semibold text-slate-700">Isi Template *</label>
+            <textarea id="tpl-body" rows="2" required maxlength="2000" placeholder="Halo kak, ada yang bisa saya bantu soal WiFi ICONNET?" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+          </div>
+          <div class="flex items-end gap-2">
+            <label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700">
+              <input id="tpl-active" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-blue-600" />
+              Aktif
+            </label>
+            <button id="tpl-submit" type="submit" class="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Simpan</button>
+            <button id="tpl-cancel" type="button" class="hidden rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Batal</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Filter kategori -->
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-3 flex flex-wrap gap-1" id="template-filter-bar">
+          <button data-tf="semua"    class="tpl-filter rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white" type="button">Semua</button>
+          <button data-tf="komentar" class="tpl-filter rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200" type="button">Komentar</button>
+          <button data-tf="dm"       class="tpl-filter rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200" type="button">DM</button>
+          <button data-tf="wa"       class="tpl-filter rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200" type="button">WhatsApp</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <th class="py-2 pr-3">Judul</th>
+                <th class="py-2 pr-3">Kategori</th>
+                <th class="py-2 pr-3">Isi</th>
+                <th class="py-2 pr-3">Status</th>
+                <th class="py-2 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="templates-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="5" class="py-6 text-center text-sm text-slate-500">Memuat template...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab Pengaturan -->
+    <section id="panel-pengaturan" data-panel="pengaturan" class="hidden space-y-6">
+      <!-- Profil & Penjadwal -->
+      <form id="settings-form" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Profil Jualan &amp; Penjadwal</h2>
+            <p class="text-xs text-slate-600">Perubahan langsung tersimpan ke database dan berlaku tanpa restart.</p>
+          </div>
+          <span id="scheduler-badge" class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">Dijeda</span>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <label for="set-seller-name" class="block text-xs font-semibold text-slate-700">Nama Usaha / Sales</label>
+            <input id="set-seller-name" name="seller_name" type="text" maxlength="120" placeholder="Contoh: BaliNet WiFi - Budi" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+          </div>
+          <div>
+            <label for="set-whatsapp" class="block text-xs font-semibold text-slate-700">Nomor WhatsApp Kontak</label>
+            <input id="set-whatsapp" name="whatsapp" type="text" maxlength="30" placeholder="Contoh: 081234567890" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+          </div>
+          <div>
+            <label for="set-tone" class="block text-xs font-semibold text-slate-700">Gaya Bahasa AI</label>
+            <select id="set-tone" name="tone" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+              <option value="santai">Santai &amp; ramah</option>
+              <option value="formal">Formal &amp; profesional</option>
+            </select>
+          </div>
+          <div>
+            <label for="set-interval" class="block text-xs font-semibold text-slate-700">Interval Pembuatan Kartu (menit)</label>
+            <input id="set-interval" name="interval_minutes" type="number" min="1" max="1440" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="set-active-from" class="block text-xs font-semibold text-slate-700">Jam Aktif Mulai</label>
+              <input id="set-active-from" name="active_from" type="time" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            </div>
+            <div>
+              <label for="set-active-to" class="block text-xs font-semibold text-slate-700">Jam Aktif Selesai</label>
+              <input id="set-active-to" name="active_to" type="time" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="set-daily-cap" class="block text-xs font-semibold text-slate-700">Batas Kartu / Hari</label>
+              <input id="set-daily-cap" name="daily_cap" type="number" min="1" max="200" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            </div>
+            <div>
+              <label for="set-uniq-days" class="block text-xs font-semibold text-slate-700">Jendela Unik (hari)</label>
+              <input id="set-uniq-days" name="uniqueness_window_days" type="number" min="1" max="90" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-4">
+          <button id="settings-toggle-pause" type="button" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            Lanjutkan Penjadwal
+          </button>
+          <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700">
+            Simpan Pengaturan
+          </button>
+        </div>
+      </form>
+
+      <!-- Daftar Paket -->
+      <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Daftar Paket WiFi</h2>
+            <p class="text-xs text-slate-600">Hanya data harga dan kecepatan di sini yang boleh tampil di brosur dan listing.</p>
+          </div>
+          <span id="packages-count" class="text-xs font-medium text-slate-500">0 paket</span>
+        </div>
+
+        <form id="package-form" class="mb-5 grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-6">
+          <input type="hidden" id="pkg-id" />
+          <div class="lg:col-span-2">
+            <label for="pkg-name" class="block text-xs font-semibold text-slate-700">Nama Paket *</label>
+            <input id="pkg-name" type="text" required maxlength="120" placeholder="Contoh: Paket Hemat Rumah 30" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label for="pkg-speed" class="block text-xs font-semibold text-slate-700">Kecepatan (Mbps) *</label>
+            <input id="pkg-speed" type="number" required min="1" max="10000" placeholder="30" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label for="pkg-price" class="block text-xs font-semibold text-slate-700">Harga/Bulan (Rp) *</label>
+            <input id="pkg-price" type="number" required min="0" placeholder="250000" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label for="pkg-install" class="block text-xs font-semibold text-slate-700">Biaya Pasang (Rp)</label>
+            <input id="pkg-install" type="number" min="0" placeholder="Opsional" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label for="pkg-target" class="block text-xs font-semibold text-slate-700">Target *</label>
+            <select id="pkg-target" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+              <option value="rumah">Rumah</option>
+              <option value="kos">Kos / Kontrakan</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2 lg:col-span-4">
+            <label for="pkg-notes" class="block text-xs font-semibold text-slate-700">Catatan (opsional)</label>
+            <input id="pkg-notes" type="text" maxlength="500" placeholder="Contoh: Cocok untuk 4-6 perangkat, modem dipinjamkan" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div class="flex items-end gap-2 sm:col-span-2">
+            <label class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700">
+              <input id="pkg-active" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-blue-600" />
+              Aktif
+            </label>
+            <button id="pkg-submit" type="submit" class="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+              Tambah Paket
+            </button>
+            <button id="pkg-cancel" type="button" class="hidden rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+              Batal
+            </button>
+          </div>
+        </form>
+
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <th class="py-2 pr-3">Paket</th>
+                <th class="py-2 pr-3">Kecepatan</th>
+                <th class="py-2 pr-3">Harga / Pasang</th>
+                <th class="py-2 pr-3">Target</th>
+                <th class="py-2 pr-3">Catatan</th>
+                <th class="py-2 pr-3">Status</th>
+                <th class="py-2 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="packages-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="7" class="py-6 text-center text-sm text-slate-500">Memuat paket...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Daftar Area -->
+      <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Daftar Area Target</h2>
+            <p class="text-xs text-slate-600">Area/kelurahan tempat pemasangan WiFi tersedia.</p>
+          </div>
+          <span id="areas-count" class="text-xs font-medium text-slate-500">0 area</span>
+        </div>
+
+        <form id="area-form" class="mb-5 grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-5">
+          <input type="hidden" id="area-id" />
+          <div class="lg:col-span-2">
+            <label for="area-name" class="block text-xs font-semibold text-slate-700">Nama Area / Kelurahan *</label>
+            <input id="area-name" type="text" required maxlength="120" placeholder="Contoh: Canggu / Kuta Utara" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div class="lg:col-span-2">
+            <label for="area-notes" class="block text-xs font-semibold text-slate-700">Catatan Area (opsional)</label>
+            <input id="area-notes" type="text" maxlength="500" placeholder="Contoh: ODP penuh di jalan utama, cek gang sebelah" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div class="flex items-end gap-2">
+            <label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700">
+              <input id="area-active" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-blue-600" />
+              Aktif
+            </label>
+            <button id="area-submit" type="submit" class="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+              Tambah
+            </button>
+            <button id="area-cancel" type="button" class="hidden rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+              Batal
+            </button>
+          </div>
+        </form>
+
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <th class="py-2 pr-3">Area</th>
+                <th class="py-2 pr-3">Catatan</th>
+                <th class="py-2 pr-3">Status</th>
+                <th class="py-2 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="areas-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="4" class="py-6 text-center text-sm text-slate-500">Memuat area...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Daftar Promo -->
+      <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Daftar Promo (Opsional)</h2>
+            <p class="text-xs text-slate-600">Kombinasi promo dipakai sebagai bagian dari kunci keunikan listing.</p>
+          </div>
+          <span id="promos-count" class="text-xs font-medium text-slate-500">0 promo</span>
+        </div>
+
+        <form id="promo-form" class="mb-5 grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-6">
+          <input type="hidden" id="promo-id" />
+          <div class="sm:col-span-2 lg:col-span-2">
+            <label for="promo-text" class="block text-xs font-semibold text-slate-700">Teks Promo *</label>
+            <input id="promo-text" type="text" required maxlength="300" placeholder="Contoh: Gratis biaya pemasangan bulan ini" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label for="promo-from" class="block text-xs font-semibold text-slate-700">Berlaku Dari</label>
+            <input id="promo-from" type="date" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label for="promo-to" class="block text-xs font-semibold text-slate-700">Berlaku Sampai</label>
+            <input id="promo-to" type="date" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div class="flex items-end gap-2 sm:col-span-2">
+            <label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700">
+              <input id="promo-active" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-blue-600" />
+              Aktif
+            </label>
+            <button id="promo-submit" type="submit" class="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+              Tambah Promo
+            </button>
+            <button id="promo-cancel" type="button" class="hidden rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+              Batal
+            </button>
+          </div>
+        </form>
+
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <th class="py-2 pr-3">Teks Promo</th>
+                <th class="py-2 pr-3">Masa Berlaku</th>
+                <th class="py-2 pr-3">Status</th>
+                <th class="py-2 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="promos-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="4" class="py-6 text-center text-sm text-slate-500">Memuat promo...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Uji Generator Brosur -->
+      <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Uji Generator Brosur (1080×1080 PNG)</h2>
+            <p class="text-xs text-slate-600">Memakai paket, area, promo, dan kontak aktif di atas dengan ilustrasi Modern Tropis Bali &amp; variasi warna.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="brochure-mode-select" aria-label="Mode tampilan brosur" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800">
+              <option value="table">Tabel Lengkap ICONNET 6 Kolom (Persis Contoh, Ganti Warna)</option>
+              <option value="mixed">Campuran (Tabel + Fokus 1 Paket)</option>
+              <option value="single">Fokus 1 Paket + Area Bali</option>
+            </select>
+            <button id="btn-sample-brochure" type="button" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+              Buat contoh brosur
+            </button>
+            <button id="btn-sample-10" type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50">
+              Uji 8 variasi warna
+            </button>
+          </div>
+        </div>
+        <div id="sample-brochure-status" class="mb-3 hidden rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700"></div>
+        <div id="sample-brochure-grid" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="col-span-full rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+            Klik "Buat contoh brosur" untuk melihat hasil render lokal PNG.
+          </div>
+        </div>
+      </section>
+
+      <!-- Brosur Acuan (Opsional) -->
+      <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Brosur Acuan Gaya (Opsional)</h2>
+            <p class="text-xs text-slate-600">Unggah contoh brosur sebagai referensi gaya pribadi (PNG/JPG/WEBP, maks 3 MB).</p>
+          </div>
+          <span id="references-count" class="text-xs font-medium text-slate-500">0 acuan</span>
+        </div>
+
+        <form id="reference-form" class="mb-4 grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-3">
+          <div>
+            <label for="ref-file" class="block text-xs font-semibold text-slate-700">File Gambar *</label>
+            <input id="ref-file" type="file" accept="image/png,image/jpeg,image/webp" required class="mt-1 block w-full text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-700" />
+          </div>
+          <div>
+            <label for="ref-note" class="block text-xs font-semibold text-slate-700">Catatan Gaya (opsional)</label>
+            <input id="ref-note" type="text" maxlength="200" placeholder="Contoh: Suka tata letak bersih warna biru" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div class="flex items-end">
+            <button id="ref-submit" type="submit" class="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">
+              Unggah Acuan
+            </button>
+          </div>
+        </form>
+
+        <div id="references-grid" class="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div class="col-span-full py-4 text-center text-sm text-slate-500">Belum ada gambar acuan.</div>
+        </div>
+      </section>
+    </section>
+
+    <!-- Tab Statistik -->
+    <section id="panel-statistik" data-panel="statistik" class="hidden space-y-5">
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-semibold text-slate-900">Statistik</h2>
+          <button id="btn-refresh-stats" type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Refresh</button>
+        </div>
+
+        <!-- Summary cards -->
+        <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" id="stats-summary">
+          <div class="rounded-xl bg-slate-50 p-4 text-center"><div class="text-2xl font-bold text-slate-900" id="stat-total-cards">–</div><div class="mt-1 text-xs text-slate-600">Total Kartu</div></div>
+          <div class="rounded-xl bg-blue-50 p-4 text-center"><div class="text-2xl font-bold text-blue-700" id="stat-menunggu">–</div><div class="mt-1 text-xs text-slate-600">Menunggu</div></div>
+          <div class="rounded-xl bg-green-50 p-4 text-center"><div class="text-2xl font-bold text-green-700" id="stat-diposting">–</div><div class="mt-1 text-xs text-slate-600">Sudah Diposting</div></div>
+          <div class="rounded-xl bg-amber-50 p-4 text-center"><div class="text-2xl font-bold text-amber-700" id="stat-dilewati">–</div><div class="mt-1 text-xs text-slate-600">Dilewati</div></div>
+          <div class="rounded-xl bg-rose-50 p-4 text-center"><div class="text-2xl font-bold text-rose-700" id="stat-gagal">–</div><div class="mt-1 text-xs text-slate-600">Gagal</div></div>
+        </div>
+
+        <!-- Prospek summary -->
+        <div class="mb-5 grid gap-3 sm:grid-cols-3">
+          <div class="rounded-xl bg-slate-50 p-4 text-center"><div class="text-2xl font-bold text-slate-900" id="stat-prs-total">–</div><div class="mt-1 text-xs text-slate-600">Total Prospek</div></div>
+          <div class="rounded-xl bg-teal-50 p-4 text-center"><div class="text-2xl font-bold text-teal-700" id="stat-prs-ditindak">–</div><div class="mt-1 text-xs text-slate-600">Ditindak</div></div>
+          <div class="rounded-xl bg-slate-100 p-4 text-center"><div class="text-2xl font-bold text-slate-600" id="stat-prs-dilewati">–</div><div class="mt-1 text-xs text-slate-600">Dilewati</div></div>
+        </div>
+
+        <!-- Daily table -->
+        <h3 class="mb-2 text-sm font-semibold text-slate-700">Kartu per Hari (30 hari terakhir)</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <th class="py-2 pr-4">Tanggal</th>
+                <th class="py-2 pr-4">Total</th>
+                <th class="py-2 pr-4">Menunggu</th>
+                <th class="py-2 pr-4">Diposting</th>
+                <th class="py-2 pr-4">Dilewati</th>
+                <th class="py-2">Gagal</th>
+              </tr>
+            </thead>
+            <tbody id="stats-daily-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="6" class="py-6 text-center text-sm text-slate-500">Klik Refresh untuk memuat data.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab Foto AI -->
+    <section id="panel-foto-ai" data-panel="foto-ai" class="hidden space-y-5">
+      <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="mb-4 text-lg font-semibold text-slate-800">🖼️ Generate Foto Hero AI</h2>
+        <p class="mb-4 text-sm text-slate-500">Gunakan NVIDIA FLUX untuk membuat foto hero baru. Foto akan otomatis dipakai di brosur berikutnya secara bergiliran.</p>
+
+        <div class="mb-4 space-y-3">
+          <label class="block text-sm font-medium text-slate-700">Deskripsi Foto (Prompt)</label>
+          <textarea id="hero-prompt" rows="3" placeholder="Contoh: Young Indonesian couple smiling, tropical Bali background, modern casual outfit, natural lighting, professional photography" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"></textarea>
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div class="flex-1">
+              <label class="block text-xs text-slate-500 mb-1">Model</label>
+              <select id="hero-model" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+                <option value="flux2-klein">⚡ FLUX.2-klein-4b (~5 detik — Cepat &amp; Stabil, Rekomendasi)</option>
+                <option value="flux3-klein">✨ FLUX.3-image-klein (~6 detik — Variasi Alternatif)</option>
+                <option value="schnell">FLUX.1-schnell (auto-fallback jika sibuk)</option>
+                <option value="dev">FLUX.1-dev (auto-fallback jika sibuk)</option>
+              </select>
+            </div>
+            <label class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 cursor-pointer">
+              <input id="hero-enhance-prompt" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-green-600 focus:ring-green-500">
+              <span>✨ Perbagus prompt pakai NVIDIA LLM</span>
+            </label>
+          </div>
+          <div class="flex gap-2">
+            <button id="btn-generate-hero" type="button" class="rounded-lg bg-green-600 px-5 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50">
+              ⚡ Generate Foto Baru
+            </button>
+            <button id="btn-refresh-heroes" type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">
+              🔄 Refresh Daftar
+            </button>
+          </div>
+        </div>
+
+        <div id="hero-generate-status" class="hidden rounded-lg bg-blue-50 border border-blue-200 p-3 text-sm text-blue-800"></div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h3 class="mb-4 font-semibold text-slate-800">Foto Hero Tersedia</h3>
+        <div id="hero-grid" class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+          <p class="col-span-4 text-center text-sm text-slate-400">Memuat...</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

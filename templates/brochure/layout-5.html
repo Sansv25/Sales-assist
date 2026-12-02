@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    :root { {{paletteVars}} }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px;
+      height: 1080px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    }
+    .canvas {
+      width: 1080px;
+      height: 1080px;
+      padding: 44px 50px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .top-meta {
+      flex-shrink: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      border-bottom: 3px solid var(--border);
+      padding-bottom: 14px;
+    }
+    .area-txt {
+      font-size: 29px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .promo-txt {
+      background: var(--promo-bg);
+      color: var(--promo-text);
+      padding: 8px 18px;
+      border-radius: 10px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .hero-grid {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1fr 355px;
+      gap: 22px;
+      align-items: center;
+    }
+    .headline-wrap {
+      border-left: 10px solid var(--accent);
+      padding-left: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .headline {
+      font-size: 60px;
+      font-weight: 900;
+      line-height: 1.08;
+    }
+    .subheadline {
+      font-size: 28px;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+    .tropis-band {
+      width: 355px;
+      height: 200px;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 3px solid var(--border);
+    }
+    .tropis-band img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 20%;
+    }
+    .price-strip {
+      flex-shrink: 0;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 20px;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 22px;
+      padding: 22px 30px;
+    }
+    .speed-emph {
+      font-size: 62px;
+      font-weight: 900;
+      color: var(--accent);
+    }
+    .price-emph {
+      font-size: 58px;
+      font-weight: 900;
+      color: var(--text);
+    }
+    .pkg-box {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 22px;
+      padding: 20px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pkg-title {
+      font-size: 29px;
+      font-weight: 800;
+      color: var(--muted);
+    }
+    .bullets {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .bullets li {
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 1.28;
+      padding-left: 32px;
+      position: relative;
+    }
+    .bullets li::before {
+      content: "▪";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+    }
+    .footer-cta {
+      flex-shrink: 0;
+      background: var(--accent);
+      color: var(--accent-text);
+      border-radius: 18px;
+      padding: 18px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 30px;
+      font-weight: 800;
+    }
+    .is-empty { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="canvas" data-fit-container>
+    <div class="top-meta">
+      <div class="area-txt" data-optional data-fit="secondary" data-min-font="28" data-max-lines="1">{{area}}</div>
+      <div class="promo-txt" data-optional data-fit="secondary" data-min-font="28" data-max-lines="1">{{promo}}</div>
+    </div>
+
+    <div class="hero-grid">
+      <div class="headline-wrap">
+        <h1 class="headline" data-fit="primary" data-min-font="56" data-max-lines="3">{{headline}}</h1>
+        <p class="subheadline" data-optional data-fit="secondary" data-min-font="28" data-max-lines="2">{{subheadline}}</p>
+      </div>
+      <div class="tropis-band" data-hero-wrap>
+        <img src="{{heroImage}}" alt="" />
+      </div>
+    </div>
+
+    <div class="price-strip">
+      <div class="speed-emph" data-fit="primary" data-min-font="56" data-max-lines="1">{{speed}}</div>
+      <div class="price-emph" data-fit="primary" data-min-font="56" data-max-lines="1">{{price}}</div>
+    </div>
+
+    <div class="pkg-box">
+      <div class="pkg-title" data-fit="secondary" data-min-font="28" data-max-lines="1">{{package}}</div>
+      <ul class="bullets" data-bullets>
+        {{bullets}}
+      </ul>
+    </div>
+
+    <div class="footer-cta" data-optional-wrap>
+      <span>Hubungi WhatsApp</span>
+      <span data-optional data-fit="secondary" data-min-font="28" data-max-lines="1">{{whatsapp}}</span>
+    </div>
+  </div>
+</body>
+</html>
