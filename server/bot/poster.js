@@ -115,6 +115,41 @@ async function postOne(sb, page, card) {
   return 'skipped';
 }
 
+/**
+ * Tunggu dengan hitung mundur. Enter = lewati sisa jeda, q + Enter = berhenti.
+ * Mengembalikan 'timeout' | 'skip' | 'quit'.
+ */
+function waitWithSkip(totalMs) {
+  return new Promise((resolve) => {
+    const endAt = Date.now() + totalMs;
+    let finished = false;
+    const rl = readline.createInterface({ input: process.stdin });
+
+    const finish = (reason) => {
+      if (finished) return;
+      finished = true;
+      clearInterval(timer);
+      rl.close();
+      process.stdout.write('\n');
+      resolve(reason);
+    };
+
+    const render = () => {
+      const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      const mm = String(Math.floor(left / 60)).padStart(2, '0');
+      const ss = String(left % 60).padStart(2, '0');
+      process.stdout.write(`\r[bot] Sisa jeda ${mm}:${ss}  (Enter = lewati jeda, q + Enter = berhenti)   `);
+    };
+
+    rl.on('line', (line) => finish(line.trim().toLowerCase() === 'q' ? 'quit' : 'skip'));
+    const timer = setInterval(() => {
+      if (Date.now() >= endAt) finish('timeout');
+      else render();
+    }, 1000);
+    render();
+  });
+}
+
 async function main() {
   const sb = getSupabase();
   console.log(
@@ -188,7 +223,9 @@ async function main() {
 
     const gapMin = randBetween(config.botMinGapMin, config.botMaxGapMin);
     console.log(`[bot] Jeda ${gapMin} menit sebelum kartu berikutnya.`);
-    await sleep(gapMin * 60 * 1000);
+    const reason = await waitWithSkip(gapMin * 60 * 1000);
+    if (reason === 'quit') await shutdown(0);
+    if (reason === 'skip') console.log('[bot] Jeda dilewati.');
   }
 }
 
