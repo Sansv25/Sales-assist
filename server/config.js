@@ -65,6 +65,9 @@ export const config = {
   botTagsEnabled: String(process.env.BOT_TAGS ?? 'auto').trim().toLowerCase() !== 'off',
   botTagsExtra: parseList(process.env.BOT_TAGS_EXTRA),
   botMaxTags: parseIntInRange(process.env.BOT_MAX_TAGS, 10, 1, 20),
+  botGroupsEnabled: String(process.env.BOT_GROUPS ?? 'auto').trim().toLowerCase() !== 'off',
+  botMaxGroups: parseIntInRange(process.env.BOT_MAX_GROUPS, 5, 1, 20),
+  botGroupMinMembers: parseIntInRange(process.env.BOT_GROUP_MIN_MEMBERS, 5000, 0, 100000000),
 };
 
 export function hasSupabaseConfig() {

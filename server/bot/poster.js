@@ -5,8 +5,10 @@ import { launchBotBrowser, isFacebookLoggedIn, randBetween, sleep } from './brow
 import {
   AuthError,
   fillListing,
+  goToGroupsStep,
   openCreateForm,
   publishListing,
+  selectGroupsForCard,
   saveDebugScreenshot,
 } from './marketplaceForm.js';
 
@@ -82,7 +84,7 @@ async function askUserOutcome() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
     const answer = await rl.question(
-      '\n[bot] Form sudah terisi. Periksa di Chrome lalu klik Publikasikan sendiri.\n' +
+      '\n[bot] Form dan pilihan grup sudah diisi. Periksa di Chrome lalu klik Publikasikan sendiri.\n' +
         '      Ketik  y = sudah diposting | s = lewati kartu ini | q = berhenti : '
     );
     return answer.trim().toLowerCase();
@@ -95,6 +97,19 @@ async function postOne(sb, page, card) {
   console.log(`[bot] Memproses kartu ${card.id}: "${card.title}"`);
   await openCreateForm(page);
   await fillListing(page, card);
+
+  // Form selesai -> Next -> langkah "List in more places" (pilih grup)
+  const advanced = await goToGroupsStep(page);
+  if (advanced && config.botGroupsEnabled) {
+    try {
+      await selectGroupsForCard(page, card);
+    } catch (err) {
+      console.warn(`[bot] Peringatan: pemilihan grup gagal (${err.message}). Lanjut tanpa grup.`);
+    }
+  } else if (!advanced) {
+    if (config.botAutoPublish) throw new Error('Tombol Next tidak aktif: form belum lengkap.');
+    console.warn('[bot] Peringatan: tombol Next belum aktif (form belum lengkap). Lengkapi manual di Chrome.');
+  }
 
   if (config.botAutoPublish) {
     await publishListing(page);

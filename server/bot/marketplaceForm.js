@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR, config } from '../config.js';
 import { randBetween, sleep } from './browser.js';
+import { chooseGroups } from './groupPicker.js';
 import { locationCandidates } from './location.js';
 import { buildTags } from './tags.js';
 
@@ -313,10 +314,180 @@ export async function fillListing(page, card) {
   await setLocation(page, card);
 }
 
-/** Mode otomatis: klik Berikutnya (bila ada) lalu Publikasikan, kemudian pastikan keluar dari halaman create. */
+/** Klik Next di form utama menuju langkah "List in more places". Mengembalikan true bila tombol bisa diklik. */
+export async function goToGroupsStep(page) {
+  const advanced = await clickButton(page, 'next');
+  if (advanced) {
+    await sleep(randBetween(2500, 4000));
+    assertNotBlocked(page);
+  }
+  return advanced;
+}
+
+// ---------- Pemilihan grup ----------
+
+const GROUP_BOX_SELECTOR = '[role="checkbox"], input[type="checkbox"]';
+
+/** Baca baris grup yang sedang terlihat: nama (baris pertama), jumlah anggota, status centang. */
+async function readGroups(page) {
+  return page.evaluate((boxSelector) => {
+    const visible = (el) => el.getClientRects().length > 0;
+    const MEMBERS = /(\d[\d.,]*)\s*(k|m|rb|ribu|jt|juta)?\s*(members|anggota)/i;
+    const out = [];
+    for (const box of [...document.querySelectorAll(boxSelector)].filter(visible)) {
+      let row = box.parentElement;
+      let found = null;
+      for (let depth = 0; row && depth < 8; depth += 1, row = row.parentElement) {
+        const t = row.innerText || '';
+        const count = (t.match(/members|anggota/gi) || []).length;
+        if (count > 1) break; // sudah naik ke wadah yang berisi banyak grup
+        if (count === 1 && MEMBERS.test(t) && t.length < 400) {
+          found = row;
+          break;
+        }
+      }
+      if (!found) continue;
+      const lines = found.innerText.split('\n').map((x) => x.trim()).filter(Boolean);
+      const memLine = lines.find((l) => MEMBERS.test(l)) || '';
+      const m = memLine.match(MEMBERS);
+      const name = lines[0] && !MEMBERS.test(lines[0]) ? lines[0] : '';
+      if (!m || !name) continue;
+      const suffix = (m[2] || '').toLowerCase();
+      const members = suffix
+        ? Math.round(parseFloat(m[1].replace(',', '.')) * (['k', 'rb', 'ribu'].includes(suffix) ? 1e3 : 1e6))
+        : parseInt(m[1].replace(/[.,]/g, ''), 10);
+      const checked = box.getAttribute('aria-checked') === 'true' || box.checked === true;
+      out.push({ name, members: Number.isFinite(members) ? members : 0, checked });
+    }
+    return out;
+  }, GROUP_BOX_SELECTOR);
+}
+
+/** Scroll daftar grup ke bawah (atau ke atas bila toTop). Mengembalikan true bila posisi berubah. */
+async function scrollGroupList(page, { toTop = false } = {}) {
+  return page.evaluate(
+    (boxSelector, top) => {
+      const box = [...document.querySelectorAll(boxSelector)].find((el) => el.getClientRects().length > 0);
+      if (!box) return false;
+      let el = box.parentElement;
+      while (el) {
+        const st = getComputedStyle(el);
+        if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 5) break;
+        el = el.parentElement;
+      }
+      const target = el || document.scrollingElement;
+      const before = target.scrollTop;
+      if (top) target.scrollTo(0, 0);
+      else target.scrollBy(0, Math.max(300, target.clientHeight * 0.8));
+      return target.scrollTop !== before;
+    },
+    GROUP_BOX_SELECTOR,
+    toTop
+  );
+}
+
+/** Scroll sambil mengumpulkan semua grup (maks 60), karena daftar dimuat bertahap. */
+async function loadAllGroups(page) {
+  const byName = new Map();
+  let idleRounds = 0;
+  for (let round = 0; round < 10 && byName.size < 60; round += 1) {
+    const before = byName.size;
+    for (const g of await readGroups(page)) if (!byName.has(g.name)) byName.set(g.name, g);
+    idleRounds = byName.size === before ? idleRounds + 1 : 0;
+    const moved = await scrollGroupList(page);
+    await sleep(randBetween(900, 1500));
+    if (!moved || idleRounds >= 2) break;
+  }
+  return [...byName.values()];
+}
+
+/** Tandai checkbox milik grup bernama `name` (scroll sampai ketemu). */
+async function tagGroupBox(page, name) {
+  const tryTag = () =>
+    page.evaluate(
+      (boxSelector, wantedName) => {
+        const visibleBoxes = [...document.querySelectorAll(boxSelector)].filter((el) => el.getClientRects().length > 0);
+        for (const box of visibleBoxes) {
+          let row = box.parentElement;
+          for (let depth = 0; row && depth < 8; depth += 1, row = row.parentElement) {
+            const t = row.innerText || '';
+            if ((t.match(/members|anggota/gi) || []).length > 1) break;
+            const first = t.split('\n').map((x) => x.trim()).filter(Boolean)[0];
+            if (first === wantedName) {
+              box.scrollIntoView({ block: 'center' });
+              box.setAttribute('data-bot-group', '1');
+              return true;
+            }
+          }
+        }
+        return false;
+      },
+      GROUP_BOX_SELECTOR,
+      name
+    );
+
+  if (await tryTag()) return true;
+  await scrollGroupList(page, { toTop: true });
+  await sleep(600);
+  for (let i = 0; i < 10; i += 1) {
+    if (await tryTag()) return true;
+    if (!(await scrollGroupList(page))) break;
+    await sleep(800);
+  }
+  return false;
+}
+
+async function checkGroup(page, name) {
+  if (!(await tagGroupBox(page, name))) return false;
+  await sleep(400);
+  await page.click('[data-bot-group="1"]');
+  await sleep(randBetween(500, 900));
+  const checked = await page.evaluate(() => {
+    const el = document.querySelector('[data-bot-group="1"]');
+    const ok = !!el && (el.getAttribute('aria-checked') === 'true' || el.checked === true);
+    el?.removeAttribute('data-bot-group');
+    return ok;
+  });
+  return checked;
+}
+
+/**
+ * Di langkah "List in more places": baca grup, minta AI memilih yang relevan dan besar, lalu centang.
+ * Tidak fatal: bila gagal, kartu tetap bisa diposting tanpa grup.
+ */
+export async function selectGroupsForCard(page, card) {
+  const groups = await loadAllGroups(page);
+  if (!groups.length) {
+    console.warn('[bot] Daftar grup tidak terbaca (mungkin tidak ada langkah grup). Lanjut tanpa grup.');
+    return [];
+  }
+  console.log(`[bot] ${groups.length} grup terbaca:`);
+  for (const g of groups) console.log(`       - ${g.name} (${g.members.toLocaleString('id-ID')} anggota)${g.checked ? ' [sudah dicentang]' : ''}`);
+
+  const { selected, source, reason } = await chooseGroups(card, groups);
+  if (!selected.length) {
+    console.log(`[bot] Tidak ada grup yang dipilih. ${reason}`);
+    return [];
+  }
+  console.log(`[bot] Pilihan (${source}): ${selected.map((g) => g.name).join(' | ')}`);
+  if (reason) console.log(`[bot] Alasan: ${reason}`);
+
+  const done = [];
+  for (const g of selected) {
+    if (await checkGroup(page, g.name)) done.push(g.name);
+    else console.warn(`[bot] Peringatan: grup "${g.name}" gagal dicentang.`);
+  }
+  console.log(`[bot] Grup tercentang: ${done.length}/${selected.length}`);
+  return done;
+}
+
+/** Mode otomatis: klik Publikasikan (bila belum ada, coba Next dulu) lalu pastikan keluar dari halaman create. */
 export async function publishListing(page) {
-  if (await clickButton(page, 'next')) await sleep(randBetween(2000, 3500));
-  const clicked = await clickButton(page, 'publish');
+  let clicked = await clickButton(page, 'publish');
+  if (!clicked && (await clickButton(page, 'next'))) {
+    await sleep(randBetween(2000, 3500));
+    clicked = await clickButton(page, 'publish');
+  }
   if (!clicked) throw new Error('Tombol Publikasikan tidak ditemukan atau belum aktif (form belum lengkap).');
   const deadline = Date.now() + 25000;
   while (Date.now() < deadline) {

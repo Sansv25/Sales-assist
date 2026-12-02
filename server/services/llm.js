@@ -436,3 +436,49 @@ export async function enhanceHeroPrompt(rawPrompt, options = {}) {
     return rawPrompt;
   }
 }
+
+const groupPickSchema = z.object({
+  selected: z.array(z.number().int()).max(20),
+  reason: z.string().trim().max(400).optional(),
+});
+
+/**
+ * Memilih grup Facebook yang cocok untuk listing WiFi. Hanya nama grup + jumlah anggota yang dikirim ke LLM.
+ * groups: [{ id, name, members }]. Mengembalikan { ids, reason }.
+ */
+export async function pickGroupsWithLlm({ groups, area, target, title, maxGroups }, options = {}) {
+  if (!hasLlmConfig()) throw new Error('LLM belum dikonfigurasi.');
+
+  const systemPrompt = [
+    'Kamu membantu penjual WiFi/internet rumahan di Bali memilih grup Facebook untuk memposting listing Marketplace.',
+    `Pilih paling banyak ${maxGroups} grup dari daftar. Aturan:`,
+    '- Utamakan RELEVANSI dulu: grup jual-beli umum, properti/kos/kontrakan/sewa, atau komunitas lokal Bali yang cocok dengan area listing.',
+    '- Di antara yang relevan, pilih yang anggotanya lebih banyak.',
+    '- Lewati grup yang tidak cocok untuk jasa internet: kendaraan (motor/mobil), lowongan kerja, hobi, hewan, game, politik, berita, konten dewasa, atau daerah lain di luar Bali.',
+    '- Bila ragu, jangan dipilih. Lebih baik sedikit grup yang tepat.',
+    'Balas JSON saja: {"selected":[id,...],"reason":"alasan singkat"}',
+  ].join('\n');
+
+  const list = groups.map((g) => `${g.id}. ${g.name} (${g.members} anggota)`).join('\n');
+  const userPrompt = [
+    `Listing: ${title || '(tanpa judul)'}`,
+    `Target pelanggan: ${target || 'rumah'}`,
+    `Area: ${area || 'Bali'}`,
+    '',
+    'Daftar grup:',
+    list,
+  ].join('\n');
+
+  const data = await callJsonWithRetry({
+    label: 'pickGroups',
+    systemPrompt,
+    userPrompt,
+    schema: groupPickSchema,
+    timeoutMs: options.timeoutMs ?? 20_000,
+    fetchImpl: options.fetchImpl,
+  });
+
+  const valid = new Set(groups.map((g) => g.id));
+  const ids = [...new Set(data.selected)].filter((id) => valid.has(id)).slice(0, maxGroups);
+  return { ids, reason: data.reason ?? '' };
+}
