@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR, config } from '../config.js';
 import { randBetween, sleep } from './browser.js';
+import { locationCandidates } from './location.js';
 import { buildTags } from './tags.js';
 
 export const CREATE_URL = 'https://www.facebook.com/marketplace/create/item';
@@ -158,6 +159,36 @@ export async function chooseOption(page, key, optionTexts) {
   }
 }
 
+/** Samakan kolom Location dengan area kartu (bukan lokasi bawaan akun). */
+export async function setLocation(page, card) {
+  const candidates = locationCandidates(card, config.botLocation);
+  if (!candidates.length) return; // tidak ada area: pakai lokasi akun
+
+  const readShown = async () => {
+    const el = await findByLabel(page, LABELS.location, { wantInput: true });
+    return el ? String(await el.evaluate((n) => n.value || n.textContent || '')) : '';
+  };
+
+  let shown = '';
+  for (const candidate of candidates) {
+    await fillText(page, 'location', candidate);
+    await sleep(randBetween(1600, 2400)); // tunggu saran lokasi muncul
+    await page.keyboard.press('ArrowDown');
+    await sleep(300);
+    await page.keyboard.press('Enter');
+    await sleep(randBetween(800, 1400));
+    shown = await readShown();
+    if (shown.toLowerCase().includes(candidate.toLowerCase())) {
+      console.log(`[bot] Lokasi diisi: ${shown}`);
+      return;
+    }
+  }
+
+  const message = `Lokasi tidak cocok dengan area "${card.areas?.name ?? ''}" (tampil: "${shown}"). Coba isi BOT_LOCATION.`;
+  if (config.botAutoPublish) throw new Error(message); // jangan posting dengan lokasi salah
+  console.warn(`[bot] Peringatan: ${message} Periksa kolom Location di Chrome sebelum Publikasikan.`);
+}
+
 /** Isi Product tags: ketik satu tag lalu Enter. Tag bersifat opsional, jadi kegagalan hanya jadi peringatan. */
 export async function fillTags(page, tags) {
   if (!tags.length) return;
@@ -245,13 +276,7 @@ export async function fillListing(page, card) {
       console.warn(`[bot] Peringatan: tag tidak terisi (${err.message}). Lanjut tanpa tag.`);
     }
   }
-  if (config.botLocation) {
-    await fillText(page, 'location', config.botLocation);
-    await sleep(1500);
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
-    await sleep(800);
-  }
+  await setLocation(page, card);
 }
 
 /** Mode otomatis: klik Berikutnya (bila ada) lalu Publikasikan, kemudian pastikan keluar dari halaman create. */
