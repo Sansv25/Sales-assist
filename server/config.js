@@ -15,6 +15,16 @@ function parsePort(rawValue, fallback = 3000) {
   return fallback;
 }
 
+function parseBool(rawValue, fallback = false) {
+  if (rawValue === undefined || rawValue === '') return fallback;
+  return ['1', 'true', 'ya', 'yes'].includes(String(rawValue).trim().toLowerCase());
+}
+
+function parseIntInRange(rawValue, fallback, min, max) {
+  const parsed = Number.parseInt(rawValue ?? '', 10);
+  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
+}
+
 export const config = {
   host: '127.0.0.1',
   port: parsePort(process.env.PORT, 3000),
@@ -25,6 +35,15 @@ export const config = {
   llmModel: (process.env.LLM_MODEL ?? 'gpt-4o-mini').trim(),
   imageApiKey: (process.env.IMAGE_API_KEY ?? '').trim(),
   imageApiModel: (process.env.IMAGE_API_MODEL ?? 'flux2-klein').trim(),
+  // Bot upload Marketplace (Puppeteer)
+  botProfileDir: path.join(ROOT_DIR, '.bot-profile'),
+  botAutoPublish: parseBool(process.env.BOT_AUTO_PUBLISH, false),
+  botMaxPerDay: parseIntInRange(process.env.BOT_MAX_PER_DAY, 5, 1, 50),
+  botMinGapMin: parseIntInRange(process.env.BOT_MIN_GAP_MINUTES, 20, 1, 600),
+  botMaxGapMin: parseIntInRange(process.env.BOT_MAX_GAP_MINUTES, 40, 1, 600),
+  botCategory: (process.env.BOT_CATEGORY ?? '').trim(),
+  botCondition: (process.env.BOT_CONDITION ?? 'Baru').trim(),
+  botLocation: (process.env.BOT_LOCATION ?? '').trim(),
 };
 
 export function hasSupabaseConfig() {

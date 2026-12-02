@@ -7,7 +7,9 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "check": "node --check server/config.js && node --check server/db.js && node --check server/events.js && node --check server/scheduler.js && node --check server/index.js && node --check server/services/brochure.js && node --check server/services/llm.js && node --check server/services/imageGen.js && node --check server/services/uniqueness.js && node --check server/services/similarity.js && node --check server/routes/_crud.js && node --check server/routes/settings.js && node --check server/routes/packages.js && node --check server/routes/areas.js && node --check server/routes/promos.js && node --check server/routes/cards.js && node --check server/routes/prospects.js && node --check server/routes/templates.js && node --check server/routes/stats.js && node --check server/routes/heroes.js && node --check public/app.js"
+    "bot:login": "node server/bot/login.js",
+    "bot:start": "node server/bot/poster.js",
+    "check": "node --check server/config.js && node --check server/db.js && node --check server/events.js && node --check server/scheduler.js && node --check server/index.js && node --check server/services/brochure.js && node --check server/services/llm.js && node --check server/services/imageGen.js && node --check server/services/uniqueness.js && node --check server/services/similarity.js && node --check server/routes/_crud.js && node --check server/routes/settings.js && node --check server/routes/packages.js && node --check server/routes/areas.js && node --check server/routes/promos.js && node --check server/routes/cards.js && node --check server/routes/prospects.js && node --check server/routes/templates.js && node --check server/routes/stats.js && node --check server/routes/heroes.js && node --check server/bot/browser.js && node --check server/bot/login.js && node --check server/bot/marketplaceForm.js && node --check server/bot/poster.js && node --check public/app.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

@@ -1,0 +1,163 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT_DIR, config } from '../config.js';
+import { randBetween, sleep } from './browser.js';
+
+export const CREATE_URL = 'https://www.facebook.com/marketplace/create/item';
+
+// Teks label dalam Bahasa Indonesia dan Inggris (tampilan Facebook mengikuti bahasa akun).
+const LABELS = {
+  title: ['judul', 'title'],
+  price: ['harga', 'price'],
+  category: ['kategori', 'category'],
+  condition: ['kondisi', 'condition'],
+  description: ['deskripsi', 'description'],
+  location: ['lokasi', 'location'],
+};
+const BUTTONS = {
+  next: ['berikutnya', 'next', 'lanjut'],
+  publish: ['publikasikan', 'publish', 'terbitkan', 'posting'],
+};
+
+export class AuthError extends Error {}
+
+/** Cari elemen berdasarkan teks label / aria-label. Mengembalikan ElementHandle atau null. */
+async function findByLabel(page, texts, { wantInput }) {
+  const handle = await page.evaluateHandle(
+    (wanted, wantInputArg) => {
+      const lower = wanted.map((t) => t.toLowerCase());
+      const candidates = [...document.querySelectorAll('label, [role="combobox"], [aria-label]')];
+      for (const el of candidates) {
+        const aria = (el.getAttribute('aria-label') || '').trim().toLowerCase();
+        const text = (el.textContent || '').trim().toLowerCase();
+        const hit = lower.some((w) => aria === w || aria.startsWith(`${w} `) || text === w || text.startsWith(w));
+        if (!hit) continue;
+        if (wantInputArg) {
+          const input = el.matches('input, textarea') ? el : el.querySelector('input, textarea');
+          if (input) return input;
+        } else {
+          return el;
+        }
+      }
+      return null;
+    },
+    texts,
+    wantInput
+  );
+  const el = handle.asElement();
+  if (!el) {
+    await handle.dispose();
+    return null;
+  }
+  return el;
+}
+
+async function humanType(page, text) {
+  await page.keyboard.type(text, { delay: randBetween(15, 45) });
+}
+
+export async function fillText(page, key, value) {
+  const el = await findByLabel(page, LABELS[key], { wantInput: true });
+  if (!el) throw new Error(`Kolom "${key}" tidak ditemukan di form Marketplace.`);
+  await el.click({ clickCount: 3 });
+  await page.keyboard.press('Backspace');
+  await humanType(page, String(value));
+  await sleep(randBetween(400, 900));
+}
+
+export async function chooseOption(page, key, optionText) {
+  const combo = await findByLabel(page, LABELS[key], { wantInput: false });
+  if (!combo) throw new Error(`Dropdown "${key}" tidak ditemukan di form Marketplace.`);
+  await combo.click();
+  await sleep(randBetween(800, 1400));
+  const clicked = await page.evaluate((wanted) => {
+    const w = wanted.toLowerCase();
+    const options = [...document.querySelectorAll('[role="option"], [role="menuitemradio"], [role="radio"]')];
+    const match = options.find((o) => (o.textContent || '').trim().toLowerCase().startsWith(w));
+    if (!match) return false;
+    match.click();
+    return true;
+  }, optionText);
+  if (!clicked) throw new Error(`Pilihan "${optionText}" untuk "${key}" tidak ditemukan.`);
+  await sleep(randBetween(500, 1000));
+}
+
+export async function clickButton(page, key) {
+  const ok = await page.evaluate((wanted) => {
+    const lower = wanted.map((t) => t.toLowerCase());
+    const buttons = [...document.querySelectorAll('[role="button"], button')];
+    const match = buttons.find((b) => {
+      const t = (b.textContent || '').trim().toLowerCase();
+      const disabled = b.getAttribute('aria-disabled') === 'true' || b.disabled;
+      return !disabled && lower.includes(t);
+    });
+    if (!match) return false;
+    match.click();
+    return true;
+  }, BUTTONS[key]);
+  return ok;
+}
+
+function assertNotBlocked(page) {
+  const url = page.url();
+  if (/\/login|checkpoint|two_step_verification|recover/i.test(url)) {
+    throw new AuthError(`Facebook meminta login/verifikasi (${url}). Jalankan login-facebook.bat lagi.`);
+  }
+}
+
+export async function openCreateForm(page) {
+  await page.goto(CREATE_URL, { waitUntil: 'domcontentloaded' });
+  await sleep(randBetween(3500, 5500));
+  assertNotBlocked(page);
+}
+
+export async function uploadPhoto(page, imageRelPath) {
+  const abs = path.resolve(ROOT_DIR, String(imageRelPath).replace(/^\/+/, ''));
+  if (!fs.existsSync(abs)) throw new Error(`File brosur tidak ada: ${abs}`);
+  const input = await page.waitForSelector('input[type="file"][accept*="image"]', { timeout: 20000 });
+  await input.uploadFile(abs);
+  await sleep(randBetween(2500, 4000));
+}
+
+/** Isi semua kolom form dari satu kartu. Belum menekan tombol Publikasikan. */
+export async function fillListing(page, card) {
+  await uploadPhoto(page, card.image_path);
+  await fillText(page, 'title', String(card.title ?? '').slice(0, 99));
+  await fillText(page, 'price', Math.round(Number(card.packages?.price_monthly ?? 0)));
+  if (config.botCategory) await chooseOption(page, 'category', config.botCategory);
+  if (config.botCondition) await chooseOption(page, 'condition', config.botCondition);
+  await fillText(page, 'description', String(card.description ?? ''));
+  if (config.botLocation) {
+    await fillText(page, 'location', config.botLocation);
+    await sleep(1500);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await sleep(800);
+  }
+}
+
+/** Mode otomatis: klik Berikutnya (bila ada) lalu Publikasikan, kemudian pastikan keluar dari halaman create. */
+export async function publishListing(page) {
+  if (await clickButton(page, 'next')) await sleep(randBetween(2000, 3500));
+  const clicked = await clickButton(page, 'publish');
+  if (!clicked) throw new Error('Tombol Publikasikan tidak ditemukan atau belum aktif (form belum lengkap).');
+  const deadline = Date.now() + 25000;
+  while (Date.now() < deadline) {
+    await sleep(1000);
+    assertNotBlocked(page);
+    if (!page.url().includes('/marketplace/create')) return;
+  }
+  throw new Error('Halaman tidak berpindah setelah klik Publikasikan; listing mungkin belum terbit.');
+}
+
+export async function saveDebugScreenshot(page, cardId) {
+  try {
+    const dir = path.join(ROOT_DIR, 'output', 'bot-debug');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `gagal-${cardId}-${Date.now()}.png`);
+    await page.screenshot({ path: file, fullPage: true });
+    return file;
+  } catch {
+    return null;
+  }
+}

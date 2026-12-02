@@ -3,7 +3,7 @@
 Baca dulu `PRD.md` dan `RULES.md`. Bangun aplikasi sesuai tahap di bawah, berurutan. Berhenti dan lapor setelah tiap tahap lolos checklist.
 
 ## 0. Konteks singkat
-Aplikasi lokal Node.js untuk jualan WiFi di Facebook Marketplace. Aplikasi menyiapkan brosur, deskripsi, antrean, dan draf komentar/DM. **Pengguna yang posting, komen, dan DM sendiri.** Dilarang keras membuat otomasi ke Facebook (lihat RULES bagian A).
+Aplikasi lokal Node.js untuk jualan WiFi di Facebook Marketplace. Aplikasi menyiapkan brosur, deskripsi, antrean, dan draf komentar/DM. Posting, komen, dan DM dikerjakan pengguna sendiri. **Pengecualian (Tahap 10):** bot upload Marketplace opsional lewat Puppeteer, hanya untuk posting listing dari antrean kartu, dengan akun milik pengguna dan login manual. Otomasi komentar, DM, dan pencarian prospek di Facebook tetap dilarang (RULES bagian A).
 
 ## 1. Struktur folder
 ```
@@ -205,11 +205,21 @@ create table reference_images (
 ### Tahap 9 — Poles dan dokumentasi
 - `README.md` Bahasa Indonesia: syarat (Node.js LTS, Chrome), cara setup Supabase (jalankan `schema.sql`, buat bucket `brosur`), isi `.env`, cara memakai `MULAI.bat`, alur harian.
 - Penanganan error tampil di UI (toast), tombol "Coba lagi" untuk kartu `gagal`.
-- Tinjau RULES bagian A: pastikan tidak ada kode menuju domain Meta (`grep -ri "facebook\|instagram\|fb.com"` di `server/` hanya boleh muncul pada teks UI/komentar).
+- Tinjau RULES bagian A: pastikan tidak ada kode menuju domain Meta (`grep -ri "facebook\|instagram\|fb.com"` di `server/` hanya boleh muncul pada teks UI/komentar dan di `server/bot/`).
 - **Checklist akhir:** satu sesi uji 30 menit (interval 5 menit) menghasilkan kartu unik, notifikasi bekerja, draf prospek dan pengingat bekerja, tidak ada error tak tertangani.
+
+### Tahap 10 — Bot upload Marketplace (Puppeteer, opsional)
+Tujuan: memposting kartu berstatus `menunggu` ke Facebook Marketplace memakai akun pengguna sendiri.
+- `login-facebook.bat` → `server/bot/login.js`: buka Chrome (tidak headless) dengan `userDataDir` = `.bot-profile/` (gitignore). Pengguna login MANUAL. Deteksi cookie `c_user`, tunggu sebentar, tutup Chrome. Password tidak pernah disimpan di kode atau `.env`.
+- `mulai-bot.bat` → `server/bot/poster.js`: pakai profil yang sama, ambil kartu `menunggu` tertua yang punya `image_path`, buka `marketplace/create/item`, unggah PNG, isi judul, harga (`packages.price_monthly`), kategori, kondisi, deskripsi.
+- Mode `BOT_AUTO_PUBLISH=false` (default): bot berhenti setelah form terisi, pengguna klik Publikasikan sendiri lalu ketik `y`/`s`/`q` di terminal. Mode `true`: bot klik Berikutnya/Publikasikan dan memverifikasi halaman berpindah.
+- Pengaman wajib: hanya dalam jam aktif (`settings.active_from/active_to`); batas harian = min(`settings.daily_cap`, `BOT_MAX_PER_DAY`); jeda acak `BOT_MIN_GAP_MINUTES`–`BOT_MAX_GAP_MINUTES`; berhenti total bila diarahkan ke login/checkpoint; berhenti setelah 2 kegagalan berturut-turut; tangkapan layar ke `output/bot-debug/` saat gagal; kartu gagal diberi `fail_reason`.
+- Selektor form dicari lewat teks label (Indonesia/Inggris), bukan class CSS, karena class Facebook acak dan sering berubah. Bila form berubah, perbaiki `server/bot/marketplaceForm.js`.
+- **Checklist:** (1) login sekali, tutup, jalankan bot lagi tanpa login ulang; (2) mode semi: form terisi benar dan status kartu berubah sesuai jawaban; (3) bot berhenti rapi saat sesi habis; (4) `.bot-profile/` dan `.env` tidak ikut commit.
+- **Risiko yang harus dibaca pengguna:** otomasi posting melanggar ketentuan Facebook. Akun dapat dibatasi atau diblokir. Pakai akun khusus jualan, volume rendah, dan mode semi.
 
 ## 4. Definisi selesai
 - Semua checklist tahap lolos.
-- Tidak ada kode otomasi ke Facebook/Instagram (RULES A).
+- Tidak ada kode otomasi ke Facebook/Instagram di luar `server/bot/` (RULES A); bot hanya memposting listing, tidak berkomentar atau DM.
 - `README.md` memungkinkan setup dari nol dalam < 15 menit.
 - `.env` tidak ada di repo.
