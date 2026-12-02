@@ -64,13 +64,47 @@ async function humanType(page, text) {
   await page.keyboard.type(text, { delay: randBetween(15, 45) });
 }
 
+/** Kosongkan input/textarea sampai benar-benar kosong (dicek), bukan sekadar menekan Backspace sekali. */
+async function clearField(page, el) {
+  const read = async () => String((await el.evaluate((n) => n.value ?? n.textContent ?? '').catch(() => '')) ?? '');
+
+  // 1) pilih semua (Ctrl+A) lalu hapus
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyA');
+  await page.keyboard.up('Control');
+  await page.keyboard.press('Backspace');
+  await sleep(250);
+  let left = await read();
+
+  // 2) cadangan: hapus karakter satu per satu dari ujung
+  if (left.length) {
+    await page.keyboard.press('End');
+    for (let i = 0; i < Math.min(left.length + 3, 200); i += 1) await page.keyboard.press('Backspace');
+    await sleep(250);
+    left = await read();
+  }
+
+  // 3) cadangan terakhir: set nilai langsung dan beri tahu React lewat event input
+  if (left.length) {
+    await el.evaluate((n) => {
+      const proto = n.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(n, '');
+      n.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await sleep(250);
+    left = await read();
+  }
+
+  if (left.length) throw new Error(`Kolom tidak bisa dikosongkan (masih berisi "${left.slice(0, 40)}").`);
+}
+
 export async function fillText(page, key, value) {
   const el = await findByLabel(page, LABELS[key], { wantInput: true });
   if (!el) throw new Error(`Kolom "${key}" tidak ditemukan di form Marketplace.`);
   await el.evaluate((node) => node.scrollIntoView({ block: 'center' }));
   await sleep(250);
-  await el.click({ clickCount: 3 });
-  await page.keyboard.press('Backspace');
+  await el.click();
+  await clearField(page, el);
   await humanType(page, String(value));
   await sleep(randBetween(400, 900));
 }
