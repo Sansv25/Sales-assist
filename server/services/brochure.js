@@ -101,7 +101,8 @@ export async function loadHeroImageDataUri(heroKey = null) {
     }
 
     const buf = await fs.readFile(targetPath);
-    const mime = targetPath.endsWith('.png') ? 'image/png' : 'image/jpeg';
+    const lowerPath = targetPath.toLowerCase();
+    const mime = lowerPath.endsWith('.png') ? 'image/png' : lowerPath.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
     const uri = `data:${mime};base64,${buf.toString('base64')}`;
     cachedHeroUris.set(targetPath, uri);
     return uri;

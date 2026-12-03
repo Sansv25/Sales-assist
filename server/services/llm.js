@@ -400,43 +400,6 @@ export async function generateProspectDrafts(input, options = {}) {
   });
 }
 
-const enhancedPromptSchema = z.object({
-  prompt: z.string().trim().min(15).max(500),
-});
-
-/**
- * Memperkaya prompt singkat (Indonesia/Inggris) menjadi prompt fotografi FLUX yang detail
- * dan cocok untuk latar hero brosur ICONNET Bali (tanpa teks/watermark di gambar).
- */
-export async function enhanceHeroPrompt(rawPrompt, options = {}) {
-  if (!hasLlmConfig()) return rawPrompt;
-  const systemPrompt = [
-    'You are an art director creating a photorealistic hero photograph prompt for an Indonesian fiber internet (ICONNET Bali) promotional brochure.',
-    'Expand the user topic (which may be in Indonesian or short English keywords) into one concise, vivid English photography prompt (max 65 words).',
-    'Rules:',
-    '- Photorealistic editorial/commercial photography of authentic Indonesian/Balinese people or lifestyle scenes.',
-    '- Keep the main subject framed cleanly in the upper-center of a square 1:1 shot so the bottom half can have semi-transparent UI tables overlaid.',
-    '- Crisp natural or ambient lighting, shallow depth of field, high detail.',
-    '- NEVER include any text, words, letters, logos, signs, or watermarks in the image.',
-    'Reply ONLY with JSON: {"prompt":"..."}',
-  ].join('\n');
-
-  try {
-    const data = await callJsonWithRetry({
-      label: 'enhanceHeroPrompt',
-      systemPrompt,
-      userPrompt: `User prompt: ${rawPrompt.trim()}`,
-      schema: enhancedPromptSchema,
-      timeoutMs: options.timeoutMs ?? 12_000,
-      fetchImpl: options.fetchImpl,
-    });
-    return data.prompt;
-  } catch (err) {
-    console.warn(`[llm] enhanceHeroPrompt gagal, pakai prompt asli: ${err.message}`);
-    return rawPrompt;
-  }
-}
-
 const groupPickSchema = z.object({
   selected: z.array(z.number().int()).max(20),
   reason: z.string().trim().max(400).optional(),

@@ -1,7 +1,7 @@
 /**
  * heroes.js — Route manajemen hero images untuk brosur
  * GET    /api/heroes          → list semua hero image di folder assets/heroes/
- * POST   /api/heroes/generate → generate hero baru via NVIDIA FLUX.1-dev
+ * POST   /api/heroes/upload   → unggah foto hero buatan model AI di luar aplikasi (body mentah image/*)
  * DELETE /api/heroes/:filename → hapus satu hero image
  */
 
@@ -10,7 +10,6 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateHeroImageWithMeta } from '../services/imageGen.js';
 import { clearHeroCache } from '../services/brochure.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -54,47 +53,37 @@ router.get('/preview/:filename', (req, res, next) => {
   }
 });
 
-/** POST /api/heroes/generate — generate hero baru via NVIDIA API */
-router.post('/generate', async (req, res, next) => {
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+/** Deteksi tipe dari isi file (bukan dari nama/header), supaya file palsu ditolak. */
+function sniffImageExt(buf) {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return 'webp';
+  return null;
+}
+
+/** POST /api/heroes/upload — simpan satu foto hero (JPG/PNG/WebP, maks 10 MB) */
+router.post('/upload', express.raw({ type: UPLOAD_TYPES, limit: MAX_UPLOAD_BYTES }), async (req, res, next) => {
   try {
-    const { prompt, width, height, steps, cfg_scale, model, enhancePrompt } = req.body ?? {};
-    if (!prompt || typeof prompt !== 'string' || prompt.trim().length < 5) {
-      return res.status(400).json({ error: 'Field "prompt" wajib diisi (min 5 karakter).' });
+    const buf = req.body;
+    if (!Buffer.isBuffer(buf) || buf.length === 0) {
+      return res.status(400).json({ error: 'Kirim file gambar JPG, PNG, atau WebP (maks 10 MB).' });
+    }
+    const ext = sniffImageExt(buf);
+    if (!ext) {
+      return res.status(400).json({ error: 'Isi file bukan gambar JPG/PNG/WebP yang valid.' });
     }
 
     await ensureHeroesDir();
-
-    // Buat nama file unik: hero-<timestamp>.jpg
-    const ts = Date.now();
-    const filename = `hero-${ts}.jpg`;
-    const destPath = path.join(HEROES_DIR, filename);
-
-    // Generate via NVIDIA API (auto-enhance LLM & auto-fallback jika endpoint sibuk)
-    const { buffer: imageBuffer, modelUsed, fallbackFrom, finalPrompt } = await generateHeroImageWithMeta({
-      prompt: prompt.trim(),
-      width: Number(width) || 1024,
-      height: Number(height) || 1024,
-      steps: steps ? Number(steps) : undefined,
-      cfgScale: cfg_scale !== undefined ? Number(cfg_scale) : undefined,
-      model: model || 'flux2-klein',
-      enhancePrompt: enhancePrompt !== false,
-    });
-
-    await fs.writeFile(destPath, imageBuffer);
-    console.log(`[heroes] Hero baru disimpan: ${filename} (${imageBuffer.length} bytes, model=${modelUsed})`);
-
-    // Bersihkan cache agar brosur berikutnya pakai hero baru
+    const filename = `hero-${Date.now()}-${Math.floor(Math.random() * 1000)}.${ext}`;
+    await fs.writeFile(path.join(HEROES_DIR, filename), buf);
     clearHeroCache();
+    console.log(`[heroes] Foto hero diunggah: ${filename} (${buf.length} bytes)`);
 
-    res.json({
-      ok: true,
-      filename,
-      url: `/api/heroes/preview/${filename}`,
-      size: imageBuffer.length,
-      modelUsed,
-      fallbackFrom,
-      finalPrompt,
-    });
+    res.status(201).json({ ok: true, filename, url: `/api/heroes/preview/${filename}`, size: buf.length });
   } catch (err) {
     next(err);
   }

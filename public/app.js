@@ -1652,7 +1652,7 @@ function bindStatsEvents() {
   document.getElementById('btn-refresh-stats')?.addEventListener('click', loadStats);
 }
 
-// ========= FOTO AI (Hero Images) =========
+// ========= FOTO HERO (unggah foto + saran prompt untuk model luar) =========
 
 async function loadHeroes() {
   const grid = document.getElementById('hero-grid');
@@ -1663,7 +1663,7 @@ async function loadHeroes() {
     const { heroes } = res;
     state.heroes = heroes || [];
     if (!state.heroes.length) {
-      grid.innerHTML = '<p class="col-span-4 text-center text-sm text-slate-400">Belum ada foto hero. Generate foto baru di atas.</p>';
+      grid.innerHTML = '<p class="col-span-4 text-center text-sm text-slate-400">Belum ada foto hero. Unggah foto dari model AI pilihanmu.</p>';
       return;
     }
     grid.innerHTML = state.heroes.map((h, idx) => `
@@ -1687,42 +1687,85 @@ async function loadHeroes() {
   }
 }
 
-function bindHeroEvents() {
-  document.getElementById('btn-generate-hero')?.addEventListener('click', async () => {
-    const prompt = document.getElementById('hero-prompt')?.value?.trim();
-    const model = document.getElementById('hero-model')?.value || 'flux2-klein';
-    const enhancePrompt = document.getElementById('hero-enhance-prompt')?.checked ?? true;
-    if (!prompt) {
-      showToast('Isi deskripsi foto terlebih dahulu.', 'error');
-      return;
-    }
-    const btn = document.getElementById('btn-generate-hero');
-    const statusEl = document.getElementById('hero-generate-status');
-    btn.disabled = true;
-    btn.textContent = '⏳ Generating...';
-    const isFast = model === 'flux2-klein' || model === 'flux3-klein';
-    const timeEst = isFast ? '~5-10 detik' : 'maks ~35 detik (auto-fallback)';
-    statusEl.textContent = `🔄 Sedang generate foto via NVIDIA AI (${timeEst})...`;
-    statusEl.className = 'rounded-lg bg-blue-50 border border-blue-200 p-3 text-sm text-blue-800';
-    statusEl.classList.remove('hidden');
+const HERO_PROMPT_SUFFIX =
+  'Photorealistic editorial photography, square 1:1 composition, main subject framed in the upper-center, ' +
+  'bottom third kept simple and softly blurred, natural lighting, shallow depth of field, high detail. ' +
+  'No text, no letters, no logos, no signs, no watermark.';
+
+const HERO_PROMPT_IDEAS = [
+  { label: 'Pasangan muda santai di rumah', note: 'Paket rumah', prompt: 'A young Indonesian couple relaxing on a sofa in a bright modern Balinese-style living room, one using a laptop, the other a smartphone, both smiling' },
+  { label: 'Anak kos belajar dengan laptop', note: 'Paket kos', prompt: 'A young Indonesian university student studying with a laptop at a tidy desk in a cozy boarding-house room, warm window light, relaxed smile' },
+  { label: 'Keluarga streaming bersama', note: 'Paket rumah', prompt: 'An Indonesian family of four watching a movie together on a smart TV in a warm living room, parents and two children laughing' },
+  { label: 'Pekerja remote di teras vila Bali', note: 'Rumah / kontrakan', prompt: 'A young Indonesian freelancer working on a laptop on a shaded terrace with tropical plants and rice terrace view in Bali, casual outfit, confident smile' },
+  { label: 'Video call dengan keluarga', note: 'Paket rumah', prompt: 'An Indonesian mother and daughter on a video call with a tablet at a sunny kitchen table, smiling and waving at the screen' },
+  { label: 'Anak muda main game online', note: 'Paket kos', prompt: 'A young Indonesian man playing an online game on a gaming laptop with headphones, cheerful expression, modern room with soft ambient lighting' },
+  { label: 'Pria berudeng batik tersenyum', note: 'Umum / Bali', prompt: 'A friendly Balinese man wearing a batik udeng headband and a casual modern shirt, smiling and holding a smartphone, tropical palm leaves background' },
+  { label: 'Pemilik kos dan penghuni baru', note: 'Paket kos', prompt: 'A friendly Indonesian boarding-house owner welcoming a new tenant at the doorway of a clean modern room, both smiling, tenant holding a phone' },
+];
+
+function renderHeroPromptSuggestions() {
+  const box = document.getElementById('hero-prompt-suggestions');
+  if (!box) return;
+  box.innerHTML = HERO_PROMPT_IDEAS.map((idea, i) => `
+    <div class="rounded-xl border border-slate-200 p-3">
+      <div class="mb-1 flex items-center justify-between gap-2">
+        <p class="text-sm font-semibold text-slate-800">${escapeHtml(idea.label)}</p>
+        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">${escapeHtml(idea.note)}</span>
+      </div>
+      <p class="mb-2 text-xs leading-relaxed text-slate-500">${escapeHtml(`${idea.prompt}. ${HERO_PROMPT_SUFFIX}`)}</p>
+      <button type="button" data-copy-hero-prompt="${i}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">📋 Salin Prompt</button>
+    </div>`).join('');
+}
+
+async function uploadHeroFiles(fileList) {
+  const files = [...fileList];
+  if (!files.length) return;
+  const btn = document.getElementById('btn-upload-hero');
+  btn.disabled = true;
+  let ok = 0;
+  for (const [i, file] of files.entries()) {
+    btn.textContent = `Mengunggah ${i + 1}/${files.length}...`;
     try {
-      const res = await apiFetch('/api/heroes/generate', {
+      const res = await fetch('/api/heroes/upload', {
         method: 'POST',
-        body: JSON.stringify({ prompt, model, enhancePrompt }),
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
       });
-      const fallbackNote = res.fallbackFrom ? ` — auto-fallback dari ${res.fallbackFrom} ke ${res.modelUsed}` : ` (${res.modelUsed || model})`;
-      const promptNote = res.finalPrompt && res.finalPrompt !== prompt ? ` | Prompt AI: "${res.finalPrompt}"` : '';
-      statusEl.textContent = `✅ Foto berhasil dibuat: ${res.filename} (${(res.size / 1024).toFixed(0)} KB)${fallbackNote}${promptNote}`;
-      statusEl.className = 'rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-800';
-      showToast(`Foto hero baru dibuat: ${res.filename}`);
-      await loadHeroes();
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload.error || `Gagal (${res.status})`);
+      ok += 1;
     } catch (err) {
-      statusEl.textContent = `❌ Gagal: ${err.message}`;
-      statusEl.className = 'rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-800';
-      showToast(`Gagal generate foto: ${err.message}`, 'error');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = '⚡ Generate Foto Baru';
+      showToast(`${file.name}: ${err.message}`, 'error');
+    }
+  }
+  btn.disabled = false;
+  btn.textContent = '⬆️ Unggah Foto';
+  if (ok) showToast(`${ok} foto hero diunggah.`);
+  await loadHeroes();
+}
+
+function bindHeroEvents() {
+  renderHeroPromptSuggestions();
+
+  document.getElementById('btn-upload-hero')?.addEventListener('click', () => {
+    document.getElementById('hero-upload-input')?.click();
+  });
+  document.getElementById('hero-upload-input')?.addEventListener('change', async (e) => {
+    const input = e.target;
+    await uploadHeroFiles(input.files);
+    input.value = '';
+  });
+
+  document.getElementById('hero-prompt-suggestions')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-copy-hero-prompt]');
+    if (!btn) return;
+    const idea = HERO_PROMPT_IDEAS[Number(btn.dataset.copyHeroPrompt)];
+    if (!idea) return;
+    try {
+      await navigator.clipboard.writeText(`${idea.prompt}. ${HERO_PROMPT_SUFFIX}`);
+      showToast('Prompt disalin.');
+    } catch {
+      showToast('Gagal menyalin prompt. Salin manual dari teks.', 'error');
     }
   });
 
@@ -1735,7 +1778,7 @@ function bindHeroEvents() {
       const items = state.heroes.map((h) => ({
         href: h.url,
         title: h.filename,
-        description: 'Foto Hero Brosur AI',
+        description: 'Foto Hero Brosur',
       }));
       openPhotoPopup(items, idx);
       return;

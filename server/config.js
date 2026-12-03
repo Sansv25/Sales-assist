@@ -49,8 +49,6 @@ export const config = {
   llmProvider: (process.env.LLM_PROVIDER ?? 'openai').trim().toLowerCase(),
   llmApiKey: (process.env.LLM_API_KEY ?? '').trim(),
   llmModel: (process.env.LLM_MODEL ?? 'gpt-4o-mini').trim(),
-  imageApiKey: (process.env.IMAGE_API_KEY ?? '').trim(),
-  imageApiModel: (process.env.IMAGE_API_MODEL ?? 'flux2-klein').trim(),
   // Bot upload Marketplace (Puppeteer)
   botProfileDir: path.join(ROOT_DIR, '.bot-profile'),
   botAutoPublish: parseBool(process.env.BOT_AUTO_PUBLISH, false),
