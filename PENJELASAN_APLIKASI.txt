@@ -1,0 +1,281 @@
+================================================================================
+PENJELASAN LENGKAP APLIKASI: SALES ASSISTANT MARKETPLACE (WIFI ICONNET BALI)
+================================================================================
+
+1. RINGKASAN APLIKASI
+--------------------------------------------------------------------------------
+Sales Assistant Marketplace adalah aplikasi lokal berbasis Node.js (ESM) yang
+dirancang untuk membantu sales WiFi (khususnya paket ICONNET Bali untuk rumah
+dan kos/kontrakan) menyiapkan materi promosi Facebook Marketplace secara
+terstruktur dan semi-otomatis.
+
+Aplikasi ini menggabungkan:
+- Penjadwal otomatis pembuat listing unik (judul, deskripsi, dan brosur PNG).
+- Generator brosur 1080x1080 px berbasis HTML + Puppeteer + variasi palet warna
+  dan rotasi foto hero.
+- Generator foto hero AI (tab Foto AI) via NVIDIA NIM (FLUX.2-klein-4b /
+  FLUX.3-image-klein) dengan pengayaan prompt otomatis lewat NVIDIA LLM.
+- Dashboard manajemen Antrean, Prospek (draf komentar & DM AI + pengingat
+  follow-up), Template balasan cepat, Pengaturan, Statistik, dan galeri popup
+  (GLightbox + SweetAlert2).
+- Modul bot opsional (login-facebook.bat & mulai-bot.bat) yang telah
+  ditambahkan di folder server/bot/.
+
+
+2. ARSITEKTUR & TECH STACK
+--------------------------------------------------------------------------------
+- Runtime        : Node.js LTS (ES Modules / "type": "module")
+- Web Server     : Express v5 (mendengarkan hanya di http://127.0.0.1:PORT)
+- Realtime UI    : Server-Sent Events (SSE) di /api/events + sinkronisasi
+                   otomatis saat tab aktif (visibilitychange)
+- Database/File  : Supabase (PostgreSQL + Storage bucket "brosur")
+- Validasi Data  : Zod v4
+- Render Brosur  : Puppeteer v25 (headless, memblokir request eksternal selain
+                   file:/data:)
+- AI Teks (LLM)  : NVIDIA NIM / OpenAI-compatible chat completions
+                   (default: nvidia/nemotron-3.5-super-vl-120b-a12b)
+- AI Gambar      : NVIDIA NIM GenAI (default: black-forest-labs/flux.2-klein-4b,
+                   cadangan: black-forest-labs/flux-3-image-klein)
+- Frontend       : HTML statis + Vanilla JS (public/app.js) + Tailwind CSS CDN
+                   + GLightbox v3.3.0 (popup foto) + SweetAlert2 v11 (toast &
+                   dialog konfirmasi)
+
+
+3. STRUKTUR FOLDER & FUNGSI FILE UTAMA
+--------------------------------------------------------------------------------
+Root (d:\Sales asist\):
+- MULAI.bat             : Peluncur server dashboard (cek Node.js, npm install
+                          jika perlu, baca PORT di .env, buka browser lokal,
+                          jalankan server/index.js).
+- login-facebook.bat    : Peluncur Chrome profil terpisah (.bot-profile) untuk
+                          login Facebook manual 1x (server/bot/login.js).
+- mulai-bot.bat         : Peluncur skrip bot pengisi form Marketplace
+                          (server/bot/poster.js).
+- package.json          : Daftar dependensi dan skrip npm (start, bot:login,
+                          bot:start, check).
+- .env / .env.example   : Konfigurasi port, Supabase, LLM, Image API, dan opsi
+                          bot (catatan: .env di-ignore oleh Git).
+- AI_EXECUTION_BRIEF.md : Catatan rancangan dan tahapan pembangunan aplikasi.
+
+Backend Inti (server/):
+- server/index.js       : Entry point Express; serve public/, /output, SSE, dan
+                          semua route /api/*. Menjalankan startScheduler().
+- server/config.js      : Memuat variabel .env dan validasi konfigurasi.
+- server/db.js          : Inisialisasi klien Supabase (service role key).
+- server/events.js      : Pengelola koneksi Server-Sent Events (SSE).
+- server/scheduler.js   : Penjadwal otomatis (polling tiap 5 detik) yang
+                          membuat kartu baru saat tidak paused, di dalam jam
+                          aktif, di bawah daily_cap, dan melewati interval.
+
+Routes API (server/routes/):
+- _crud.js              : Helper validasi Zod, UUID parser, error handler, dan
+                          CRUD generik.
+- settings.js           : GET/PUT pengaturan + manajemen gambar acuan brosur
+                          (reference_images).
+- packages.js           : CRUD daftar paket internet (kecepatan, harga, biaya
+                          pasang, target rumah/kos, catatan).
+- areas.js              : CRUD daftar area layanan (mis. Denpasar, Badung,
+                          Tabanan, Gianyar, Singaraja).
+- promos.js             : CRUD promo aktif beserta tanggal berlaku (valid_from
+                          dan valid_to).
+- cards.js              : Antrean kartu, ubah status, buat ulang (regenerate),
+                          ubah mode brosur (single/table/mixed), dan generate
+                          contoh brosur.
+- prospects.js          : CRUD prospek, generate draf komentar & DM via LLM,
+                          ubah status, dan tanggal follow-up.
+- templates.js          : CRUD template balasan cepat (komentar/DM).
+- stats.js              : Agregasi statistik total & harian (tanggal lokal)
+                          untuk kartu dan prospek.
+- heroes.js             : Daftar, pratinjau, generate via NVIDIA AI, dan hapus
+                          foto hero di templates/brochure/assets/heroes/.
+
+Services (server/services/):
+- uniqueness.js         : Membuat uniq_key (package_id:area_id:target:promo_id),
+                          cek promo valid hari ini, cek jendela keunikan aktif,
+                          dan memilih kombinasi unik acak berikutnya.
+- similarity.js         : Cek kemiripan deskripsi baru vs kartu aktif memakai
+                          Jaccard similarity (ambang batas 0.6) agar listing
+                          tidak duplikat.
+- llm.js                : Pemanggilan LLM ber-retry + validasi JSON Zod untuk:
+                          1) generateListing() (headline, subheadline, bullets,
+                             title, description) dengan larangan klaim palsu;
+                          2) generateProspectDrafts() (2 komentar + 2 DM);
+                          3) enhanceHeroPrompt() (perkaya prompt Foto AI);
+                          4) pickGroupsWithLlm() (pemilihan grup relevan).
+- imageGen.js           : Klien NVIDIA Image API dengan timeout per model dan
+                          auto-fallback (flux2-klein -> flux3-klein).
+- brochure.js           : Render template HTML brosur 1080x1080 ke PNG via
+                          Puppeteer, unggah ke Supabase Storage, rotasi foto
+                          hero, dan pemilihan 8 palet + 7 layout (layout-1 s.d.
+                          layout-6 + layout-iconnet-table).
+
+Modul Bot Marketplace (server/bot/):
+- browser.js            : Membuka Chrome (headless: false) dengan profil
+                          permanen .bot-profile dan cek cookie c_user.
+- login.js              : Menunggu user login Facebook manual maksimal 10 menit
+                          sampai cookie c_user terdeteksi.
+- marketplaceForm.js    : Membuka /marketplace/create/item, upload brosur, isi
+                          judul, harga, kategori, kondisi, deskripsi, lokasi,
+                          tags, pemilihan grup, dan (opsional) publikasikan.
+- poster.js             : Mengambil kartu berstatus "menunggu" secara periodik,
+                          cek jam aktif & batas harian, jalankan mode semi atau
+                          otomatis, tangkap screenshot error ke output/bot-debug/,
+                          dan perbarui status kartu di Supabase.
+- tags.js               : Menyusun Product tags dari data paket/area/target
+                          kartu (maksimal 30 karakter per tag).
+- location.js           : Membuat kandidat nama kota/area dari nama area kartu
+                          atau BOT_LOCATION.
+- groupPicker.js        : Memilih grup "List in more places" memakai LLM
+                          atau skor kata kunci + jumlah anggota minimum.
+
+Template & Frontend:
+- templates/brochure/   : layout-1.html s.d. layout-6.html, layout-iconnet-table.html,
+                          palettes.json (8 palet warna), assets/heroes/ (foto hero).
+- public/index.html     : Antarmuka dashboard 6 tab (Antrean, Prospek, Template,
+                          Pengaturan, Statistik, Foto AI).
+- public/app.js         : Logika UI dashboard, SSE listener, copy ke clipboard,
+                          popup galeri GLightbox, notifikasi/konfirmasi SweetAlert2,
+                          dan sinkronisasi tab.
+
+Database (supabase/):
+- schema.sql            : Skema dasar tabel settings, packages, areas, promos,
+                          cards, prospects, templates, reference_images.
+- migration-tahap7-8.sql: Migrasi kolom tambahan untuk prospects (platform, url,
+                          draft_comments, draft_dms) dan templates (category,
+                          note, active).
+
+
+4. ALUR KERJA SISTEM
+--------------------------------------------------------------------------------
+A. Alur Pembuatan Materi Otomatis (Scheduler):
+   1. User menjalankan MULAI.bat -> server lokal jalan di 127.0.0.1:3001.
+   2. Di tab Pengaturan, user mengisi profil jualan (nama sales, nomor WA,
+      gaya bahasa), daftar Paket, Area, Promo, interval, jam aktif, dan
+      daily_cap, lalu menekan tombol Lanjut (paused = false).
+   3. Setiap 5 detik, scheduler.js memeriksa kondisi: tidak paused, berada di
+      jam aktif, jumlah kartu hari ini < daily_cap, dan jeda >= interval_minutes.
+   4. uniqueness.js memilih 1 kombinasi unik (paket + area + target + promo)
+      yang belum aktif dalam uniqueness_window_days (default 7 hari).
+      Jika habis, penjadwal otomatis menjeda dan mengirim event combos:exhausted.
+   5. llm.js membuat copywriting JSON (judul <= 80 karakter, deskripsi 4-8 baris,
+      headline, subheadline, bullets). Jika kemiripan Jaccard > 0.6 dibanding
+      kartu aktif lain, LLM diminta membuat ulang 1x dengan menghindari kalimat
+      pembuka sebelumnya.
+   6. brochure.js merender HTML ke PNG 1080x1080 dengan foto hero bergiliran dari
+      assets/heroes/ dan palet warna, menyimpan ke output/cards/ serta
+      mengunggah ke Supabase Storage.
+   7. Kartu tersimpan di tabel cards dengan status "menunggu" dan dikirim ke
+      dashboard via SSE (event card:new).
+
+B. Alur Posting Manual dari Dashboard (Paling Aman):
+   1. Buka tab Antrean -> filter "Menunggu".
+   2. Klik gambar brosur untuk memperbesar (popup GLightbox) atau klik
+      "Salin Gambar", "Salin Judul", "Salin Deskripsi".
+   3. Tempel ke form Facebook Marketplace secara manual di browser, lalu klik
+      "Sudah Diposting" (atau "Lewati" / "Buat Ulang").
+
+C. Alur Foto Hero AI (Tab Foto AI):
+   1. Masukkan prompt singkat (Indonesia atau Inggris) + pilih model (rekomendasi:
+      FLUX.2-klein-4b) + opsional centang "Perbagus prompt pakai NVIDIA LLM".
+   2. Backend memperkaya prompt (opsional), memanggil NVIDIA Image API,
+      menyimpan JPG baru ke templates/brochure/assets/heroes/, lalu membersihkan
+      cache hero agar brosur berikutnya langsung memakai foto baru dalam rotasi.
+
+D. Alur Prospek, Template & Statistik:
+   - Tab Prospek: tempel teks postingan calon pelanggan -> klik "Generate Draf
+     Komentar & DM" -> AI membuat 2 variasi komentar & 2 variasi DM -> lacak
+     status (baru, dihubungi, follow-up, closing, tidak minat) + pengingat
+     tanggal follow-up.
+   - Tab Template: simpan/salin/edit balasan cepat untuk komentar & DM.
+   - Tab Statistik: lihat ringkasan total & harian kartu serta prospek.
+
+E. Alur Modul Bot Opsional (login-facebook.bat + mulai-bot.bat):
+   1. Jalankan login-facebook.bat sekali -> login Facebook manual di Chrome
+      yang terbuka -> sesi tersimpan di folder .bot-profile.
+   2. Jalankan mulai-bot.bat -> bot mengambil kartu "menunggu" tertua dari
+      Supabase, membuka /marketplace/create/item, mengisi form sesuai setting
+      .env, lalu menunggu konfirmasi manual (BOT_AUTO_PUBLISH=false) atau
+      publikasi otomatis (BOT_AUTO_PUBLISH=true).
+
+
+5. DAFTAR ENDPOINT API UTAMA
+--------------------------------------------------------------------------------
+- GET    /api/health                  : Cek status server, Supabase, & LLM.
+- GET    /api/events                  : Stream SSE (connected, card:new,
+                                        card:updated, card:failed,
+                                        combos:exhausted, prospect:drafted).
+- GET    /api/scheduler/status        : Status penjadwal dan kuota hari ini.
+- GET    /api/settings                : Ambil pengaturan (row id=1).
+- PUT    /api/settings                : Perbarui pengaturan & trigger scheduler.
+- GET    /api/settings/references     : Daftar brosur acuan.
+- POST   /api/settings/references     : Unggah brosur acuan (dataUrl).
+- DELETE /api/settings/references/:id : Hapus brosur acuan.
+- CRUD   /api/packages                : GET, POST, PATCH/:id, DELETE/:id.
+- CRUD   /api/areas                   : GET, POST, PATCH/:id, DELETE/:id.
+- CRUD   /api/promos                  : GET, POST, PATCH/:id, DELETE/:id.
+- GET    /api/cards                   : Daftar kartu (?status=menunggu|...).
+- PATCH  /api/cards/:id               : Ubah status kartu.
+- POST   /api/cards/:id/regenerate    : Buat ulang teks & brosur kartu.
+- GET/PUT /api/cards/brochure-mode    : Ambil/ubah mode (single|table|mixed).
+- POST   /api/cards/sample-brochure   : Render contoh brosur uji coba.
+- CRUD   /api/prospects               : GET, POST, PATCH/:id, DELETE/:id.
+- POST   /api/prospects/:id/draft     : Buat 2 komentar & 2 DM via LLM.
+- CRUD   /api/templates               : GET, POST, PATCH/:id, DELETE/:id.
+- GET    /api/stats                   : Statistik total & 30 hari terakhir.
+- GET    /api/heroes                  : Daftar foto hero di assets/heroes/.
+- GET    /api/heroes/preview/:file    : Pratinjau file foto hero.
+- POST   /api/heroes/generate         : Generate foto hero baru via NVIDIA AI.
+- DELETE /api/heroes/:filename        : Hapus file foto hero.
+
+
+6. VARIABEL KONFIGURASI (.env)
+--------------------------------------------------------------------------------
+- PORT                  : Port server lokal (di proyek ini memakai 3001;
+                          default kode 3000).
+- SUPABASE_URL          : URL project Supabase.
+- SUPABASE_SERVICE_KEY  : Service Role Key Supabase.
+- LLM_PROVIDER          : Penyedia LLM (nvidia, openai, groq, openrouter,
+                          gemini, anthropic).
+- LLM_API_KEY           : API key LLM.
+- LLM_MODEL             : Nama model LLM.
+- LLM_BASE_URL          : Opsional, custom endpoint OpenAI-compatible.
+- IMAGE_API_KEY         : API key NVIDIA untuk generate gambar.
+- IMAGE_API_MODEL       : Model default gambar (flux2-klein / flux3-klein).
+- BOT_AUTO_PUBLISH      : false (semi-otomatis) atau true (publikasi otomatis).
+- BOT_MAX_PER_DAY       : Batas maksimum posting bot per hari (1-50).
+- BOT_MIN_GAP_MINUTES   : Jeda minimum antar posting bot (menit).
+- BOT_MAX_GAP_MINUTES   : Jeda maksimum antar posting bot (menit).
+- BOT_CATEGORY          : Kategori dropdown Marketplace ("none" untuk skip).
+- BOT_CONDITION         : Kondisi dropdown (mis. "New,Baru").
+- BOT_LOCATION          : Paksa 1 lokasi, atau kosongkan agar ikut area kartu.
+- BOT_TAGS              : "auto" atau "off" untuk pengisian Product tags.
+- BOT_TAGS_EXTRA        : Tag tambahan dipisah koma.
+- BOT_MAX_TAGS          : Batas jumlah tag (1-20).
+- BOT_GROUPS            : "auto" atau "off" untuk pilihan grup.
+- BOT_MAX_GROUPS        : Batas jumlah grup yang dicentang (1-20).
+- BOT_GROUP_MIN_MEMBERS : Syarat jumlah anggota minimum grup.
+
+
+7. KELEBIHAN, KEKURANGAN, & CATATAN PENTING
+--------------------------------------------------------------------------------
+Kelebihan:
+- Kombinasi listing dijamin unik per jendela hari + dicek kemiripan deskripsi.
+- Seluruh fakta harga/kecepatan diambil dari database pengguna tanpa karangan.
+- Brosur 1080x1080 punya variasi palet & rotasi foto hero AI beresolusi tinggi.
+- Tidak menyimpan password akun media sosial di kode maupun .env.
+
+Hal yang Perlu Diperhatikan:
+1. Migrasi Supabase: Jalankan supabase/migration-tahap7-8.sql di Supabase SQL
+   Editor bila belum dijalankan agar kolom platform, url (prospects) dan
+   category, note, active (templates) tersimpan permanen di kolom tabel.
+2. Pengujian Sintaks: Jalankan perintah "npm run check" untuk memverifikasi
+   sintaks seluruh modul (catatan: tags.js, location.js, groupPicker.js dapat
+   dicek juga dengan "node --check server/bot/<namafile>.js").
+3. Penggunaan Bot vs Manual: Otomasi DOM ke Facebook (terutama mode
+   BOT_AUTO_PUBLISH=true) bergantung pada tampilan UI Facebook yang dapat berubah
+   dan berisiko memicu verifikasi/checkpoint akun. Alur manual salin-tempel
+   3 klik dari tab Antrean adalah cara paling aman.
+4. Keamanan Rahasia: Jangan pernah membagikan atau mengunggah file .env maupun
+   folder .bot-profile ke GitHub.
+
+================================================================================

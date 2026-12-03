@@ -10,6 +10,7 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generateHeroPromptIdea } from '../services/llm.js';
 import { clearHeroCache } from '../services/brochure.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -84,6 +85,17 @@ router.post('/upload', express.raw({ type: UPLOAD_TYPES, limit: MAX_UPLOAD_BYTES
     console.log(`[heroes] Foto hero diunggah: ${filename} (${buf.length} bytes)`);
 
     res.status(201).json({ ok: true, filename, url: `/api/heroes/preview/${filename}`, size: buf.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** POST /api/heroes/suggest-prompt — generate ide prompt foto 1:1 dengan posisi objek kanan atas */
+router.post('/suggest-prompt', async (req, res, next) => {
+  try {
+    const topic = typeof req.body?.topic === 'string' ? req.body.topic.trim() : '';
+    const prompt = await generateHeroPromptIdea({ topic });
+    res.json({ ok: true, prompt });
   } catch (err) {
     next(err);
   }

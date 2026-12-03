@@ -400,6 +400,108 @@ export async function generateProspectDrafts(input, options = {}) {
   });
 }
 
+const enhancedPromptSchema = z.object({
+  prompt: z.string().trim().min(15).max(750),
+});
+
+const HERO_COMPOSITION_RULES = [
+  'Write ONE single flowing paragraph in natural English prose (500-680 characters total, strictly under 720 characters; 4 concise sentences).',
+  'Target layout: 1080x1080 square brochure where headline text covers the upper-left third and pricing tables cover the entire bottom half.',
+  'Follow this exact 4-sentence foreground-first structure:',
+  '1) Camera & foreground plane first: Start with "A 1:1 square aspect ratio, 24mm wide-angle lifestyle photograph taken 4 meters back across a broad, creamy out-of-focus [wooden tabletop / cafe counter / living room table / study desk] that fills the entire bottom half of the frame up to the middle."',
+  '2) Subject & slim top anchor: "High in the upper-right quadrant behind the far edge of the table, a small-scale [SUBJECT], their heads close to the top border right beneath a slim wooden roof beam (or narrow bamboo eave / thin curtain valence) brushing the very top edge." Keep the top border element slim so subjects stay high.',
+  '3) Upper-left negative space: "The entire upper-left side is calm, softly blurred sunlit tropical foliage (or soft warm wall bokeh / sheer linen bokeh) leaving clean layout space."',
+  '4) Lighting & clean surfaces: "Warm Bali morning light, crisp focus on the subject, clean unmarked surfaces, blank screens, 1:1 square commercial lifestyle photography."',
+  'Style constraints: write purely positive visual descriptions; omit bracketed section tags, omit percentage coordinates, omit camera tilt degree numbers (like 20 or 30 degrees), omit negative words (no/never/without), and omit quality buzzwords (photorealistic, 8k, masterpiece).',
+].join('\n');
+
+const HERO_IDEA_THEMES = [
+  {
+    foreground: 'wooden Bali cafe tabletop',
+    subject: 'young Indonesian couple smiling together over an open laptop and iced coffee',
+    topEdge: 'a slim wooden roof beam',
+    leftBg: 'calm, softly blurred sunlit tropical foliage',
+  },
+  {
+    foreground: 'teak villa desk surface',
+    subject: 'Balinese creative freelancer typing cheerfully on a sleek laptop beside a ceramic mug',
+    topEdge: 'a narrow bamboo eave',
+    leftBg: 'calm, softly blurred sunlit palm leaves and warm cream wall bokeh',
+  },
+  {
+    foreground: 'warm wooden kos study table',
+    subject: 'Indonesian university student smiling while video-calling on a laptop with notebooks',
+    topEdge: 'a thin curtain valence',
+    leftBg: 'calm, softly blurred sunlit sheer white curtain bokeh',
+  },
+  {
+    foreground: 'wide teak living room coffee table',
+    subject: 'happy Indonesian family relaxing together on a sofa watching a tablet',
+    topEdge: 'a slim timber ceiling beam',
+    leftBg: 'calm, softly blurred warm sunlit living room wall bokeh',
+  },
+  {
+    foreground: 'sleek matte desk surface',
+    subject: 'young Indonesian gamer wearing a headset smiling at a glowing monitor setup',
+    topEdge: 'a narrow minimalist wall shelf',
+    leftBg: 'calm, softly blurred warm ambient studio wall bokeh',
+  },
+  {
+    foreground: 'sunlit wooden terrace counter',
+    subject: 'cheerful Indonesian woman working comfortably on a laptop with tropical garden behind',
+    topEdge: 'a slim wooden pergola beam',
+    leftBg: 'calm, softly blurred sunlit frangipani leaves and soft sky bokeh',
+  },
+];
+
+function buildFallbackHeroPrompt({ topic = '', theme = HERO_IDEA_THEMES[0] } = {}) {
+  const subject = topic.trim() || theme.subject;
+  const prompt = [
+    `A 1:1 square aspect ratio, 24mm wide-angle lifestyle photograph taken 4 meters back across a broad, creamy out-of-focus ${theme.foreground} that fills the entire bottom half of the frame up to the middle.`,
+    `High in the upper-right quadrant behind the far edge of the table, a small-scale ${subject}, heads close to the top border right beneath ${theme.topEdge} brushing the very top edge.`,
+    `The entire upper-left side is ${theme.leftBg} leaving clean layout space.`,
+    'Warm Bali morning light, crisp focus on the subject, clean unmarked surfaces, blank screens, 1:1 square commercial lifestyle photography.',
+  ].join(' ');
+  return prompt.length <= 750 ? prompt : `${prompt.slice(0, 747).trimEnd()}...`;
+}
+
+/**
+ * Menghasilkan ide prompt fotografi 1:1 siap pakai untuk model luar (Gemini/Imagen/FLUX)
+ * dengan struktur foreground-first 24mm wide-angle (~4m) agar subjek berada di kuadran kanan atas.
+ */
+export async function generateHeroPromptIdea({ topic = '' } = {}, options = {}) {
+  const randomTheme = HERO_IDEA_THEMES[Math.floor(Math.random() * HERO_IDEA_THEMES.length)];
+  if (!hasLlmConfig()) {
+    return buildFallbackHeroPrompt({ topic, theme: randomTheme });
+  }
+
+  const systemPrompt = [
+    'You are a creative art director generating a ready-to-use 1:1 square photography prompt for an Indonesian fiber WiFi (ICONNET Bali) brochure hero.',
+    HERO_COMPOSITION_RULES,
+    'Reply ONLY with JSON: {"prompt":"..."}',
+  ].join('\n');
+
+  const cleanTopic = topic.trim();
+  const userPrompt = cleanTopic.length >= 3
+    ? `Create the 4-sentence foreground-first 24mm wide-angle 1:1 square photography prompt (500-680 chars, strictly under 720 chars) featuring this subject/setting: "${cleanTopic}".`
+    : `Create the 4-sentence foreground-first 24mm wide-angle 1:1 square photography prompt (500-680 chars, strictly under 720 chars) inspired by: "${randomTheme.subject}" behind a "${randomTheme.foreground}".`;
+
+  try {
+    const data = await callJsonWithRetry({
+      label: 'generateHeroPromptIdea',
+      systemPrompt,
+      userPrompt,
+      schema: enhancedPromptSchema,
+      timeoutMs: options.timeoutMs ?? 15_000,
+      fetchImpl: options.fetchImpl,
+    });
+    return data.prompt;
+  } catch (err) {
+    console.warn(`[llm] generateHeroPromptIdea gagal, pakai fallback: ${err.message}`);
+    return buildFallbackHeroPrompt({ topic: cleanTopic, theme: randomTheme });
+  }
+}
+
 const groupPickSchema = z.object({
   selected: z.array(z.number().int()).max(20),
   reason: z.string().trim().max(400).optional(),

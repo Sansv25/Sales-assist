@@ -97,19 +97,26 @@ function openPhotoPopup(items, startIndex = 0) {
         activeLightbox.destroy();
       } catch {}
     }
+    let holder = document.getElementById('glightbox-virtual');
+    if (!holder) {
+      holder = document.createElement('div');
+      holder.id = 'glightbox-virtual';
+      holder.className = 'hidden';
+      document.body.appendChild(holder);
+    }
+    holder.innerHTML = validItems
+      .map(
+        (item) =>
+          `<a href="${escapeHtml(item.href)}" class="glightbox-virtual-item" data-type="image" data-title="${escapeHtml(item.title || '')}" data-description="${escapeHtml(item.description || '')}"></a>`
+      )
+      .join('');
     activeLightbox = window.GLightbox({
-      elements: validItems.map((item) => ({
-        href: item.href,
-        type: 'image',
-        title: item.title || '',
-        description: item.description || '',
-      })),
-      startAt: safeIndex,
+      selector: '.glightbox-virtual-item',
       touchNavigation: true,
       loop: validItems.length > 1,
       zoomable: true,
     });
-    activeLightbox.open();
+    activeLightbox.openAt(safeIndex);
     return;
   }
 
@@ -1687,21 +1694,81 @@ async function loadHeroes() {
   }
 }
 
-const HERO_PROMPT_SUFFIX =
-  'Photorealistic editorial photography, square 1:1 composition, main subject framed in the upper-center, ' +
-  'bottom third kept simple and softly blurred, natural lighting, shallow depth of field, high detail. ' +
-  'No text, no letters, no logos, no signs, no watermark.';
-
 const HERO_PROMPT_IDEAS = [
-  { label: 'Pasangan muda santai di rumah', note: 'Paket rumah', prompt: 'A young Indonesian couple relaxing on a sofa in a bright modern Balinese-style living room, one using a laptop, the other a smartphone, both smiling' },
-  { label: 'Anak kos belajar dengan laptop', note: 'Paket kos', prompt: 'A young Indonesian university student studying with a laptop at a tidy desk in a cozy boarding-house room, warm window light, relaxed smile' },
-  { label: 'Keluarga streaming bersama', note: 'Paket rumah', prompt: 'An Indonesian family of four watching a movie together on a smart TV in a warm living room, parents and two children laughing' },
-  { label: 'Pekerja remote di teras vila Bali', note: 'Rumah / kontrakan', prompt: 'A young Indonesian freelancer working on a laptop on a shaded terrace with tropical plants and rice terrace view in Bali, casual outfit, confident smile' },
-  { label: 'Video call dengan keluarga', note: 'Paket rumah', prompt: 'An Indonesian mother and daughter on a video call with a tablet at a sunny kitchen table, smiling and waving at the screen' },
-  { label: 'Anak muda main game online', note: 'Paket kos', prompt: 'A young Indonesian man playing an online game on a gaming laptop with headphones, cheerful expression, modern room with soft ambient lighting' },
-  { label: 'Pria berudeng batik tersenyum', note: 'Umum / Bali', prompt: 'A friendly Balinese man wearing a batik udeng headband and a casual modern shirt, smiling and holding a smartphone, tropical palm leaves background' },
-  { label: 'Pemilik kos dan penghuni baru', note: 'Paket kos', prompt: 'A friendly Indonesian boarding-house owner welcoming a new tenant at the doorway of a clean modern room, both smiling, tenant holding a phone' },
+  {
+    label: 'Pasangan muda di kafe Bali',
+    note: 'Umum / Bali',
+    foreground: 'wooden Bali cafe tabletop',
+    subject: 'young Indonesian couple smiling together over an open laptop and iced coffee',
+    topEdge: 'a slim wooden roof beam',
+    leftBg: 'calm, softly blurred sunlit tropical foliage',
+  },
+  {
+    label: 'Anak kos belajar dengan laptop',
+    note: 'Paket kos',
+    foreground: 'warm wooden kos study table',
+    subject: 'Indonesian university student smiling while studying on a sleek laptop with notebooks',
+    topEdge: 'a thin curtain valence',
+    leftBg: 'calm, softly blurred sunlit sheer white curtain bokeh',
+  },
+  {
+    label: 'Keluarga santai di ruang tamu',
+    note: 'Paket rumah',
+    foreground: 'wide teak living room coffee table',
+    subject: 'happy Indonesian family relaxing together on a sofa watching a tablet',
+    topEdge: 'a slim timber ceiling beam',
+    leftBg: 'calm, softly blurred warm sunlit living room wall bokeh',
+  },
+  {
+    label: 'Pekerja remote di teras vila Bali',
+    note: 'Rumah / kontrakan',
+    foreground: 'sunlit teak terrace counter',
+    subject: 'young Indonesian freelancer typing cheerfully on a laptop beside a ceramic mug',
+    topEdge: 'a narrow bamboo eave',
+    leftBg: 'calm, softly blurred sunlit palm leaves and warm cream wall bokeh',
+  },
+  {
+    label: 'Ibu dan anak video call',
+    note: 'Paket rumah',
+    foreground: 'bright wooden dining tabletop',
+    subject: 'Indonesian mother and daughter smiling and waving during a video call on a tablet',
+    topEdge: 'a slim wooden ceiling beam',
+    leftBg: 'calm, softly blurred warm sunlit kitchen greenery bokeh',
+  },
+  {
+    label: 'Anak muda main game online',
+    note: 'Paket kos',
+    foreground: 'sleek matte gaming desk surface',
+    subject: 'young Indonesian gamer wearing a headset smiling at a glowing monitor setup',
+    topEdge: 'a narrow minimalist wall shelf',
+    leftBg: 'calm, softly blurred warm ambient studio wall bokeh',
+  },
+  {
+    label: 'Pria berudeng batik tersenyum',
+    note: 'Umum / Bali',
+    foreground: 'warm teak veranda counter',
+    subject: 'friendly Balinese man wearing a batik udeng and casual shirt holding a smartphone',
+    topEdge: 'a slim wooden pergola beam',
+    leftBg: 'calm, softly blurred sunlit frangipani leaves and tropical garden bokeh',
+  },
+  {
+    label: 'Pemilik usaha UMKM di Bali',
+    note: 'Bisnis / rumah',
+    foreground: 'clean wooden shop counter',
+    subject: 'cheerful Indonesian cafe owner smiling while managing orders on a sleek laptop',
+    topEdge: 'a slim timber ceiling beam',
+    leftBg: 'calm, softly blurred sunlit tropical plant and cream wall bokeh',
+  },
 ];
+
+function buildSuggestedHeroPrompt(idea) {
+  return [
+    `A 1:1 square aspect ratio, 24mm wide-angle lifestyle photograph taken 4 meters back across a broad, creamy out-of-focus ${idea.foreground} that fills the entire bottom half of the frame up to the middle.`,
+    `High in the upper-right quadrant behind the far edge of the table, a small-scale ${idea.subject}, their heads close to the top border right beneath ${idea.topEdge} brushing the very top edge.`,
+    `The entire upper-left side is ${idea.leftBg} leaving clean layout space.`,
+    'Warm Bali morning light, crisp focus on the subject, clean unmarked surfaces, blank screens, 1:1 square commercial lifestyle photography.',
+  ].join(' ');
+}
 
 function renderHeroPromptSuggestions() {
   const box = document.getElementById('hero-prompt-suggestions');
@@ -1712,7 +1779,7 @@ function renderHeroPromptSuggestions() {
         <p class="text-sm font-semibold text-slate-800">${escapeHtml(idea.label)}</p>
         <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">${escapeHtml(idea.note)}</span>
       </div>
-      <p class="mb-2 text-xs leading-relaxed text-slate-500">${escapeHtml(`${idea.prompt}. ${HERO_PROMPT_SUFFIX}`)}</p>
+      <p class="mb-2 text-xs leading-relaxed text-slate-500">${escapeHtml(buildSuggestedHeroPrompt(idea))}</p>
       <button type="button" data-copy-hero-prompt="${i}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">📋 Salin Prompt</button>
     </div>`).join('');
 }
@@ -1747,13 +1814,75 @@ async function uploadHeroFiles(fileList) {
 function bindHeroEvents() {
   renderHeroPromptSuggestions();
 
+  const fileInput = document.getElementById('hero-upload-input');
+  const dropzone = document.getElementById('hero-upload-dropzone');
+
   document.getElementById('btn-upload-hero')?.addEventListener('click', () => {
-    document.getElementById('hero-upload-input')?.click();
+    fileInput?.click();
   });
-  document.getElementById('hero-upload-input')?.addEventListener('change', async (e) => {
+  dropzone?.addEventListener('click', () => {
+    fileInput?.click();
+  });
+  fileInput?.addEventListener('change', async (e) => {
     const input = e.target;
     await uploadHeroFiles(input.files);
     input.value = '';
+  });
+
+  if (dropzone) {
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('border-slate-900', 'bg-slate-100');
+    });
+    dropzone.addEventListener('dragleave', () => {
+      dropzone.classList.remove('border-slate-900', 'bg-slate-100');
+    });
+    dropzone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('border-slate-900', 'bg-slate-100');
+      if (e.dataTransfer?.files?.length) {
+        await uploadHeroFiles(e.dataTransfer.files);
+      }
+    });
+  }
+
+  document.getElementById('btn-suggest-hero-prompt')?.addEventListener('click', async () => {
+    const topicEl = document.getElementById('hero-custom-topic');
+    const outEl = document.getElementById('hero-custom-prompt');
+    const btn = document.getElementById('btn-suggest-hero-prompt');
+    if (!outEl || !btn) return;
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ Membuat...';
+    try {
+      const res = await apiFetch('/api/heroes/suggest-prompt', {
+        method: 'POST',
+        body: JSON.stringify({ topic: topicEl?.value?.trim() || '' }),
+      });
+      if (res.prompt) {
+        outEl.value = res.prompt;
+        showToast('Prompt 1:1 dibuat (posisi objek kuadran kanan atas).');
+      }
+    } catch (err) {
+      showToast(`Gagal membuat prompt: ${err.message}`, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
+
+  document.getElementById('btn-copy-custom-prompt')?.addEventListener('click', async () => {
+    const val = document.getElementById('hero-custom-prompt')?.value?.trim();
+    if (!val) {
+      showToast('Klik "Generate Prompt AI" terlebih dahulu.', 'error');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(val);
+      showToast('Prompt custom disalin.');
+    } catch {
+      showToast('Gagal menyalin prompt. Salin manual dari kotak.', 'error');
+    }
   });
 
   document.getElementById('hero-prompt-suggestions')?.addEventListener('click', async (e) => {
@@ -1762,7 +1891,7 @@ function bindHeroEvents() {
     const idea = HERO_PROMPT_IDEAS[Number(btn.dataset.copyHeroPrompt)];
     if (!idea) return;
     try {
-      await navigator.clipboard.writeText(`${idea.prompt}. ${HERO_PROMPT_SUFFIX}`);
+      await navigator.clipboard.writeText(buildSuggestedHeroPrompt(idea));
       showToast('Prompt disalin.');
     } catch {
       showToast('Gagal menyalin prompt. Salin manual dari teks.', 'error');
